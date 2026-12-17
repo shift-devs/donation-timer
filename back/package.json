@@ -6,7 +6,7 @@
         "dev": "tsc-watch --onSuccess \"node build/index.js\"",
         "start": "npx tsc && node build/index.js",
         "migrate": "npx node-pg-migrate up",
-        "test": "node -r ts-node/register/transpile-only --test test/slophouse.test.ts test/slophouseFeed.test.ts"
+        "test": "node -r ts-node/register/transpile-only --test test/slophouse.test.ts test/slophouseFeed.test.ts test/localVoices.test.ts"
     },
     "dependencies": {
         "axios": "^0.27.2",

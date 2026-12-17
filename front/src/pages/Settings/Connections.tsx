@@ -145,6 +145,10 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const shUrl = `${shBase}/api/slophouse/time`;
 	const shUrlKey = `${shUrl}?key=${encodeURIComponent(shKey)}`;
 	const [shShowKey, setShShowKey] = useState(false);
+	// local voices, for reading the schizo prize: where it is (never the key) and whether it's in use
+	const lv = conns.localvoices || {};
+	const lvSet = !!lv.url;
+	const [lvLink, setLvLink] = useState("");
 	const toast = useToast();
 	const copy = (text: string, what: string) => {
 		copyText(text).then((ok) =>
@@ -428,23 +432,6 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 											Since the server started: {sh.received || 0} received, {sh.duplicates || 0} repeats ignored
 										</Text>
 									)}
-									<HStack justify="space-between">
-										<Text>Schizo prize: read chat in the game's voices</Text>
-										<Switch
-											isChecked={sh.schizoVoice === "game"}
-											onChange={(e) => setConnection(ws, "slophouse", { schizoVoice: e.target.checked ? "game" : "browser" })}
-										/>
-									</HStack>
-									<Text fontSize="xs" color={sh.schizoVoice === "game" ? "subtle" : "faint"}>
-										{sh.schizoVoice !== "game"
-											? "Off: the mystery box source reads it in the browser's own voice, as always."
-											: sh.schizoByGame
-												? "On: Hell's Slophouse is reading it in its Local Voices voices; the browser voice stays quiet."
-												: sh.gameRead && !sh.gameRead.voices && Date.now() - sh.gameRead.at < 15000
-													? "On, but the game's voices aren't connected, so the browser voice is reading it for now."
-													: "On, but the game isn't reading this timer right now, so the browser voice is reading it for now."}
-										{" "}Takes effect from the next line.
-									</Text>
 									<HStack spacing={4}>
 										<Button
 											size="xs"
@@ -463,6 +450,84 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 											colorScheme="purple"
 											onClick={() => setConnection(ws, "slophouse", { disconnect: true })}
 										>
+											disconnect
+										</Button>
+									</HStack>
+								</>
+							)}
+						</VStack>
+					</AccordionPanel>
+				</AccordionItem>
+				<AccordionItem>
+					<AccordionButton>
+						<HStack flex="1" textAlign="left">
+							<Text fontWeight={600}>Local Voices (schizo prize)</Text>
+							{statusBadge(lvSet && lv.schizo && !!lv.ok, lvSet, {
+								ok: "The schizo prize's chat is read in Local Voices' Chatterbox voices.",
+								notConnecting: !lv.schizo
+									? "Switched off: the schizo prize uses the mystery box source's browser voice."
+									: "Switched on, but Local Voices isn't working right now, so the browser voice is reading it (see below).",
+								notSetup: "Not set up: the schizo prize uses the mystery box source's browser voice.",
+							})}
+						</HStack>
+						<AccordionIcon />
+					</AccordionButton>
+					<AccordionPanel pb={4}>
+						<VStack align="stretch" spacing={3}>
+							<Text fontSize="sm" color="muted">
+								When a schizo prize runs, the chat it reads goes to Local Voices on the voice PC and plays
+								through the normal TTS overlay in a random Chatterbox voice, instead of the browser voice in
+								the mystery box source. It plays after any paid TTS and goes through Local Voices' word
+								filter. If Local Voices can't be reached, the browser voice reads the lines until it's back,
+								so the prize is never silent. The prize itself (when, how long, which lines) is unchanged.
+							</Text>
+							{!lvSet ? (
+								<>
+									<Text fontSize="xs" color="subtle">
+										On the voice PC, open the Local Voices dashboard and copy the game link from its
+										"Slopscape 2 game link" box (it looks like http://&lt;pc&gt;:7861/#k=...). Paste it here.
+									</Text>
+									<HStack>
+										<Input size="sm" type="password" placeholder="http://<pc>:7861/#k=..." value={lvLink} onChange={(e) => setLvLink(e.target.value)} />
+										<Button size="sm" colorScheme="purple" isDisabled={!lvLink.trim()} onClick={() => { setConnection(ws, "localvoices", { link: lvLink.trim() }); setLvLink(""); }}>
+											Connect
+										</Button>
+									</HStack>
+								</>
+							) : (
+								<>
+									<HStack justify="space-between">
+										<Text>Read the schizo prize in Local Voices</Text>
+										<Switch isChecked={!!lv.schizo} onChange={(e) => setConnection(ws, "localvoices", { schizo: e.target.checked })} />
+									</HStack>
+									<Text fontSize="xs" color="subtle">
+										{!lv.schizo
+											? "Off: the mystery box source reads it in the browser's own voice."
+											: lv.active
+												? `On: read in Local Voices (${(lv.voices || []).length} Chatterbox voices). The browser voice stays quiet.`
+												: "On, but Local Voices isn't working right now, so the browser voice is reading it for now."}
+										{" "}Takes effect from the next line.
+									</Text>
+									<Text fontSize="xs" color="faint">
+										Local Voices at {lv.url}{lv.version ? ` (version ${lv.version})` : ""}
+										{lv.checkedAt ? `, checked ${ago(lv.checkedAt)}` : ""}
+									</Text>
+									<ErrorBox show={!!lv.error} text={lv.error || ""} />
+									{lv.last && (
+										<Text fontSize="xs" color="subtle">
+											Last line: {lv.last.by || "chat"} in {lv.last.voice}, {ago(lv.last.at)}
+										</Text>
+									)}
+									{(!!lv.sent || !!lv.failed) && (
+										<Text fontSize="xs" color="faint">
+											Since the server started: {lv.sent || 0} read there, {lv.failed || 0} handed back to the browser voice
+										</Text>
+									)}
+									<HStack spacing={4}>
+										<Button size="xs" variant="link" colorScheme="purple" onClick={() => setConnection(ws, "localvoices", { check: true })}>
+											check again
+										</Button>
+										<Button size="xs" variant="link" colorScheme="purple" onClick={() => setConnection(ws, "localvoices", { disconnect: true })}>
 											disconnect
 										</Button>
 									</HStack>

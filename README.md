@@ -66,6 +66,25 @@ The root `compose.yaml` just includes `docker/dev.yml`, so it's the same stack a
 - The WebSocket backend is served on the same port at `/ws` (also directly on port `3003` in the Development Environment)
 - You can access the PostgreSQL database on port `5432` (Development Environment Only)
 
+## Local Voices (the schizo prize's voice)
+
+The schizo prize can read chat in Local Voices (the TTS app on the voice PC, the one bits/tips/resub TTS already goes
+through) instead of the mystery box source's built-in browser voice. Every stream, not only Hell's Slophouse nights.
+
+1. On the voice PC, open the Local Voices dashboard and copy the game link from its "Slopscape 2 game link" box
+   (`http://<pc>:7861/#k=...`).
+2. On the timer: Settings → Connections → **Local Voices (schizo prize)**, paste it, **Connect**. It shows how many
+   Chatterbox voices it found.
+3. **Read the schizo prize in Local Voices** is the switch. It can be flipped mid-prize, from the next line.
+
+While it's on, each line goes to Local Voices' game TTS queue in a random Chatterbox voice (never trained, Tacotron,
+game-only or Brian voices) and plays through the normal TTS overlay after any paid TTS, through its word filter. One line
+waits there at a time; if chat is faster than the voice, the newest two are kept. If Local Voices can't be reached,
+has no Chatterbox voices switched on, or won't take a line, that line and the next ones go to the browser voice until
+a check (every minute, or **check again**) finds it working, so the prize is never silent and no line is read twice.
+The prize itself (when it runs, for how long, which lines) is unchanged. The timer machine has to be able to reach the
+voice PC on port 7861 (or use Local Voices' internet link from its dashboard instead).
+
 ## Hell's Slophouse (game time, added automatically)
 
 The game works out the subathon time chat earns (tips, mystery boxes) and sends it here as it's earned, so
@@ -92,13 +111,6 @@ the game versions already out (0.8.0, 0.8.1); no game update is needed:
 
 Game 0.8.2 and newer can also take the address without `?key=` and the key in the desk's **Timer key** box, and then
 show this timer live on the game's desk and moderator link.
-
-**Schizo prize in game voices (game 0.8.2+).** The connection has a switch, **Schizo prize: read chat in the game's
-voices**. Off (the default), the mystery box source reads the prize's chat lines in the browser's own voice, as always.
-On, Hell's Slophouse reads them instead, in random Local Voices voices, and the browser voice stays quiet. Each line is
-spoken by one or the other, never both. If the game isn't reading the timer, or its Local Voices aren't connected, the
-browser voice takes the lines back on its own until they are, so the prize is never silent. The switch works mid-prize,
-from the next line. The prize itself is unchanged: the timer still decides when it runs, for how long, and which lines.
 
 Switching the link off on the timer makes the game hold the time it earns and send it once it's back on. **new key**
 stops the old key at once; paste the new one into the desk.

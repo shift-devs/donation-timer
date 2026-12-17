@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import http from "http";
 import { AddressInfo } from "net";
 import { TimerUserSession, TimerEvent } from "../src/types";
-import { gameRead } from "../src/platforms/slophouseFeed";
 import { normalizeSlophouse, receiveSlophouseEvent, handleSlophouseHttp, sessionForKey, slophouseStatus, newSlophouseSecret, slophouseClock, SLOPHOUSE_PATH, SLOPHOUSE_TIMER_PATH } from "../src/platforms/slophouse";
 
 let nextId = 1000;
@@ -109,9 +108,6 @@ test("text from the game is cleaned before it reaches the log", () => {
 test("normalize drops a malformed key and keeps only the newest seen keys", () => {
     assert.equal(normalizeSlophouse({ secret: "short", enabled: true }).secret, "");
     assert.equal(normalizeSlophouse({ secret: "short", enabled: true }).enabled, false);
-    assert.equal(normalizeSlophouse({}).schizoVoice, "browser", "the schizo prize keeps the browser voice until it's switched");
-    assert.equal(normalizeSlophouse({ schizoVoice: "game" }).schizoVoice, "game");
-    assert.equal(normalizeSlophouse({ schizoVoice: "loud" }).schizoVoice, "browser");
     const seen = Array.from({ length: 2500 }, (_, i) => `${i}@x`);
     const n = normalizeSlophouse({ secret: newSlophouseSecret(), seen });
     assert.equal(n.seen.length, 2000);
@@ -189,9 +185,6 @@ test("over http: the timer can be read with the key, even with adding switched o
         const j = await r.json();
         assert.ok(j.timer.remainingMs > 7100_000 && j.timer.remainingMs <= 7200_000);
         assert.ok(Array.isArray(j.events), "the read also carries the timer's recent events");
-        assert.equal(gameRead(s.userId)!.voices, false, "a read without voices=1 (older games) can't take the schizo prize");
-        await fetch(base + SLOPHOUSE_TIMER_PATH + "?voices=1", { headers: { Authorization: `Bearer ${s.connections.slophouse.secret}` } });
-        assert.equal(gameRead(s.userId)!.voices, true);
         assert.equal((await fetch(base + "/api/slophouse/nope", { headers: { Authorization: `Bearer ${s.connections.slophouse.secret}` } })).status, 404);
     } finally {
         server.close();

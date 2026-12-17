@@ -3,7 +3,7 @@ import { TimerUserSession, TimerEvent } from "../types";
 import { CHAT_CMD_MAX_TIME } from "../config";
 import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
-import { feedEvents, observeState, markGameRead } from "./slophouseFeed";
+import { feedEvents, observeState } from "./slophouseFeed";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
 // boxes), and its "live timer link" hands that time over as it's earned instead of somebody copying a number off
@@ -40,9 +40,6 @@ export type SlophouseConfig = {
     // keys of events already applied, oldest first. persisted with the rest of the connections, in the same row
     // write as the end time, so a restart can't forget an event whose time it kept.
     seen: string[]
-    // who reads the schizo prize's chat aloud: "browser" (the /mysterybox source's own voice, as before) or "game"
-    // (hell's slophouse's local voices, falling back to the browser whenever the game isn't reading). see slophouseFeed.ts
-    schizoVoice: "browser" | "game"
 };
 
 export function newSlophouseSecret(): string {
@@ -57,7 +54,6 @@ export function normalizeSlophouse(raw: any): SlophouseConfig {
         enabled: Boolean(r.enabled) && !!secret,
         secret,
         seen: seen.slice(-MAX_SEEN),
-        schizoVoice: r.schizoVoice === "game" ? "game" : "browser",
     };
 }
 
@@ -262,8 +258,6 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
                 return reply(res, { status: 401, body: { ok: false, error: "unknown key" } });
             // the clock, and what the timer has been doing lately (slophouseFeed.ts) for the game to react to. the
             // game keeps its own list of the ids it has seen; this just hands over the last hundred.
-            // "voices=1": the game has its voices connected, so it can take the schizo prize's lines if asked to
-            markGameRead(s.userId, u.searchParams.get("voices") === "1");
             observeState(s);
             return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s), events: feedEvents(s.userId) } });
         }

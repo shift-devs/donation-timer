@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { TimerUserSession } from "../src/types";
 import { bus } from "../src/bus";
-import { startSlophouseFeed, feedEvents, observeState, sourceOf, byOf, markGameRead, schizoByGame } from "../src/platforms/slophouseFeed";
+import { startSlophouseFeed, feedEvents, observeState, sourceOf, byOf } from "../src/platforms/slophouseFeed";
 
 const sessions: { [id: number]: TimerUserSession } = {};
 startSlophouseFeed((id) => sessions[id]);
@@ -98,66 +98,18 @@ test("labels: sources and names", () => {
     assert.equal(byOf("[slophouse] game time (game #4)"), "");
 });
 
-// the streamer picked the game's voices, and the game is reading with its voices connected
-function gameVoices(s: TimerUserSession){
-    (s as any).connections = { slophouse: { schizoVoice: "game" } };
-    markGameRead(s.userId, true);
-}
-
-test("the schizo prize: its start, each line it reads, and its end", () => {
+test("the schizo prize: its start and its end are reported once; its chat lines are not", () => {
     const s = session();
-    gameVoices(s);
     const now = Date.now();
     (s as any).schizo = { nonce: 1, startedAt: now, until: now + 90_000, name: "SCHIZO CHAT" };
     bus.emit("mysterybox", s.userId, { phase: "idle" });
     bus.emit("schizoLine", s.userId, { nonce: 1, name: "Ann", text: "hello gordon", t: now });
-    bus.emit("schizoLine", s.userId, { nonce: 1, name: "Bob", text: "   ", t: now }); // nothing to read
-    (s as any).schizo.nonce = 2; // a second one landed: it runs longer, and says so
+    (s as any).schizo.nonce = 2; // a second one landed: it only runs longer
     (s as any).schizo.until = now + 150_000;
     observeState(s);
     (s as any).schizo = undefined;
     bus.emit("mysterybox", s.userId, { phase: "idle" });
     const e = feedEvents(s.userId);
-    assert.deepEqual(e.map((x) => [x.kind, x.on, x.item, x.text, x.by]), [
-        ["schizo", true, "SCHIZO CHAT", undefined, undefined],
-        ["schizo", undefined, undefined, "hello gordon", "Ann"],
-        ["schizo", true, "SCHIZO CHAT", undefined, undefined],
-        ["schizo", false, undefined, undefined, undefined],
-    ]);
+    assert.deepEqual(e.map((x) => [x.kind, x.on, x.item]), [["schizo", true, "SCHIZO CHAT"], ["schizo", false, undefined]]);
     assert.ok(e[0].seconds! >= 89 && e[0].seconds! <= 90);
-    assert.ok(e[2].seconds! >= 149);
-});
-
-test("a schizo line that arrives before its start was seen still sends the start first", () => {
-    const s = session();
-    gameVoices(s);
-    (s as any).schizo = { nonce: 1, until: Date.now() + 60_000, name: "Schizo" };
-    bus.emit("schizoLine", s.userId, { name: "Ann", text: "first" });
-    assert.deepEqual(feedEvents(s.userId).map((x) => [x.on, x.text]), [[true, undefined], [undefined, "first"]]);
-});
-
-test("schizo lines go to the game only when it's picked and the game is reading with its voices; otherwise the browser keeps them", () => {
-    const s = session();
-    const now = Date.now();
-    (s as any).schizo = { nonce: 1, until: now + 60_000, name: "Schizo" };
-    const lines = () => feedEvents(s.userId).filter((x) => x.text).length;
-    const say = (t: string) => bus.emit("schizoLine", s.userId, { name: "Ann", text: t, t: Date.now() });
-
-    say("browser voice is the default"); // no choice made
-    assert.equal(schizoByGame(s), false);
-    (s as any).connections = { slophouse: { schizoVoice: "game" } };
-    say("picked, but the game never read"); // game closed
-    markGameRead(s.userId, false);
-    say("game reading, Local Voices offline");
-    assert.equal(lines(), 0);
-    assert.ok(feedEvents(s.userId).some((x) => x.kind === "schizo" && x.on === true), "the start still goes out (gordon can react)");
-
-    markGameRead(s.userId, true);
-    assert.equal(schizoByGame(s), true);
-    say("the game reads this one");
-    assert.equal(lines(), 1);
-    assert.equal(schizoByGame(s, Date.now() + 16_000), false, "a game that stopped reading 16 s ago hands it back");
-    (s as any).connections.slophouse.schizoVoice = "browser";
-    say("switched back off");
-    assert.equal(lines(), 1);
 });

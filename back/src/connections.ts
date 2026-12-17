@@ -1,6 +1,7 @@
 import { normalizeTwitchSubs } from "./platforms/twitchSubs";
 import { normalizeTwitchBot } from "./platforms/twitchBot";
 import { normalizeSlophouse } from "./platforms/slophouse";
+import { normalizeLocalVoices } from "./platforms/localVoices";
 
 // per-platform connection config (what to watch). twitch channel defaults to the login name.
 export function normalizeConnections(raw: any, name: string, slToken: string){
@@ -25,5 +26,7 @@ export function normalizeConnections(raw: any, name: string, slToken: string){
         // hell's slophouse pushes the time its chat earns (see platforms/slophouse.ts): the key, the switch, and
         // which events it has already applied
         slophouse: normalizeSlophouse(c.slophouse),
+        // local voices on the voice pc, for reading the schizo prize (see platforms/localVoices.ts)
+        localvoices: normalizeLocalVoices(c.localvoices),
     };
 }

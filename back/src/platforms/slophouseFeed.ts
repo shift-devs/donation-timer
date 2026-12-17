@@ -19,7 +19,6 @@ export type FeedEvent = {
     item?: string         // box: the prize; double: "x2 <reason>"; freeze: the reason; add: "double time" if one was spent;
                           // schizo: the prize's name
     on?: boolean          // double/schizo: true when it starts, false when it ends
-    text?: string         // schizo: one chat line the prize is reading out (no "on": a line, not a start or stop)
     clockSec?: number     // the timer's remaining seconds right after it happened
     at: number            // ms, timer server clock
 };
@@ -54,7 +53,6 @@ export function feedEvents(userId: number): FeedEvent[] {
 export function resetFeed(userId: number){
     delete feeds[userId];
     delete seen[userId];
-    delete reads[userId];
 }
 
 function remainingSec(session: TimerUserSession, now = Date.now()): number {
@@ -171,10 +169,10 @@ export function observeState(session: TimerUserSession, now = Date.now()){
             pushFeedEvent(session.userId, { kind: "double", on: true, item: boost, clockSec: remainingSec(session, now) });
         st.boost = boost;
     }
-    // the schizo prize (chat read aloud): its start and its end. "seconds" is how long it has left when it starts or
-    // is extended by a second one landing.
+    // the schizo prize (chat read aloud): its start and its end. "seconds" is how long it has when it starts; a second
+    // one landing while it runs only makes it longer, which isn't a new start.
     const z = session.schizo;
-    const schizo = z && z.until > now ? `${z.nonce}` : "";
+    const schizo = z && z.until > now ? "on" : "";
     if (schizo !== st.schizo){
         if (schizo)
             pushFeedEvent(session.userId, { kind: "schizo", on: true, item: z!.name, seconds: Math.max(1, Math.round((z!.until - now) / 1000)) });
@@ -182,43 +180,6 @@ export function observeState(session: TimerUserSession, now = Date.now()){
             pushFeedEvent(session.userId, { kind: "schizo", on: false });
         st.schizo = schizo;
     }
-}
-
-// who reads the schizo prize's chat out loud: the /mysterybox source in the browser's own voice (as it always has),
-// or, when the streamer picks "game" on the connection, hell's slophouse in its local voices. the game only takes
-// over while it's actually reading this feed with its voices connected (it says so on each read); the moment it
-// stops, the browser voice is back on the next line, so a closed game or an offline voice PC never means silence.
-const GAME_READ_FRESH_MS = 15000;
-const reads: { [userId: number]: { at: number, voices: boolean } } = {};
-
-export function markGameRead(userId: number, voices: boolean, now = Date.now()){
-    reads[userId] = { at: now, voices };
-}
-
-export function gameRead(userId: number): { at: number, voices: boolean } | null {
-    return reads[userId] || null;
-}
-
-export function schizoByGame(session: TimerUserSession, now = Date.now()): boolean {
-    const c: any = session && session.connections && session.connections.slophouse;
-    if (!c || c.schizoVoice !== "game")
-        return false;
-    const r = reads[session.userId];
-    return !!(r && r.voices && now - r.at < GAME_READ_FRESH_MS);
-}
-
-// a chat line the schizo prize is reading out (bus "schizoLine", the same line the /mysterybox source would get), so
-// the game can read it in one of its own voices instead — only while the game is the one reading (above). the prize, its clock and what it lets through are the timer's.
-export function observeSchizoLine(session: TimerUserSession, line: any){
-    if (!session || !line)
-        return;
-    const text = String(line.text || "").trim();
-    if (!text)
-        return;
-    observeState(session); // a line means it's running: make sure its start went out first
-    if (!schizoByGame(session))
-        return; // the browser voice has this one
-    pushFeedEvent(session.userId, { kind: "schizo", text, by: String(line.name || ""), at: Number(line.t) || Date.now() });
 }
 
 // wired once at startup (api.ts). listeners only: nothing here sends anything back into the timer.
@@ -234,5 +195,4 @@ export function startSlophouseFeed(getSession: (userId: number) => TimerUserSess
     bus.on("mysterybox", (id: number, view: any) => guard(() => { const s = live(id); if (s) observeBox(s, view); }));
     bus.on("mysterybox", (id: number) => guard(() => { const s = live(id); if (s) observeState(s); })); // schizo starts/ends push this
     bus.on("sync", (id: number) => guard(() => { const s = live(id); if (s) observeState(s); }));
-    bus.on("schizoLine", (id: number, line: any) => guard(() => { const s = live(id); if (s) observeSchizoLine(s, line); }));
 }

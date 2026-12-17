@@ -27,7 +27,8 @@ import { normalizeDrops, dropView, startDrop, runDropCommand, clearDropQueue } f
 import { logTimerEvent, sendLogPage } from "./log";
 import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
-import { startSlophouseFeed, schizoByGame, gameRead } from "./platforms/slophouseFeed";
+import { startSlophouseFeed } from "./platforms/slophouseFeed";
+import { normalizeLocalVoices, parseLocalVoicesLink, localVoicesStatus, checkLocalVoices, schizoByLocalVoices, speakSchizoLocal, startLocalVoicesChecks, resetLocalVoices } from "./platforms/localVoices";
 import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
@@ -190,10 +191,14 @@ function wsSync(ws: TimerWebSocket) {
                     enabled: !!(curSession.connections.slophouse && curSession.connections.slophouse.enabled),
                     hasKey: !!(curSession.connections.slophouse && curSession.connections.slophouse.secret),
                     key: ws.page === "settings" && curSession.connections.slophouse ? curSession.connections.slophouse.secret : "",
-                    schizoVoice: (curSession.connections.slophouse && curSession.connections.slophouse.schizoVoice) || "browser",
-                    gameRead: gameRead(curSession.userId),
-                    schizoByGame: schizoByGame(curSession),
                     ...slophouseStatus(curSession),
+                },
+                // local voices for the schizo prize: the address it's at and whether it's in use, never the key
+                localvoices: {
+                    url: normalizeLocalVoices(curSession.connections.localvoices).url,
+                    schizo: normalizeLocalVoices(curSession.connections.localvoices).schizo,
+                    active: schizoByLocalVoices(curSession),
+                    ...localVoicesStatus(curSession),
                 },
                 twitchSubs: {
                     // credentials pasted, but the one-time authorize may still be outstanding — the ui needs
@@ -367,6 +372,7 @@ export function startApi(){
     server.listen(WSS_PORT);
     // the read-only feed hell's slophouse reacts to: listens to the broadcasts below, changes nothing
     startSlophouseFeed((id) => getUserSession(id));
+    startLocalVoicesChecks(() => sessions);
 
     // a server-level socket error (EMFILE, EADDRINUSE after a rebind, ...) must be logged, never thrown
     wss.on("error", (err) => {
@@ -503,13 +509,10 @@ export function startApi(){
     });
 
     // chat lines for the schizo prize go to the /mysterybox source(s) alone: they're spoken there, and the
-    // dashboard already has the chat itself. when the streamer has hell's slophouse read them (connections →
-    // hell's slophouse → schizo voice) and the game is reading right now, the source stays quiet and the game
-    // speaks instead (slophouseFeed.ts) — one voice per line, never both.
-    bus.on("schizoLine", (id: number, payload: any) => {
-        const owner = getUserSession(id);
-        if (owner && schizoByGame(owner))
-            return;
+    // dashboard already has the chat itself. when the streamer has local voices read them (connections → local
+    // voices) and it's working, they go there instead (platforms/localVoices.ts) and the source stays quiet; any
+    // line local voices can't take comes back here, so one voice reads each line and the prize is never silent.
+    const schizoToSources = (id: number, payload: any) => {
         const clientsArr = Array.from(wss.clients);
         for (let i = 0; i < clientsArr.length; i++){
             const ws = clientsArr[i] as TimerWebSocket;
@@ -523,6 +526,14 @@ export function startApi(){
                 console.log("Failed to send a schizo line to a client:", err);
             }
         }
+    };
+    bus.on("schizoLine", (id: number, payload: any) => {
+        const owner = getUserSession(id);
+        if (owner && schizoByLocalVoices(owner)){
+            speakSchizoLocal(owner, payload, (line) => schizoToSources(id, { ...payload, name: line.name, text: line.text }));
+            return;
+        }
+        schizoToSources(id, payload);
     });
 
     // the quick revive runs on the same source, so it goes to the same clients
@@ -687,12 +698,8 @@ export function startApi(){
                             curSession.conTwitchSubs = connectTwitchSubsFor(curSession);
                     } else if (platform === "slophouse") {
                         // { enabled } switches it, { newKey } makes a fresh key (the old one stops working at once),
-                        // { disconnect } forgets the key entirely, { schizoVoice } picks who reads the schizo prize
+                        // { disconnect } forgets the key entirely
                         const prev = normalizeSlophouse(curSession.connections.slophouse);
-                        if (config.schizoVoice === "game" || config.schizoVoice === "browser") {
-                            curSession.connections.slophouse = normalizeSlophouse({ ...prev, schizoVoice: config.schizoVoice });
-                            break;
-                        }
                         if (config.disconnect) {
                             curSession.connections.slophouse = normalizeSlophouse({ seen: prev.seen });
                             break;
@@ -705,6 +712,35 @@ export function startApi(){
                         });
                         const st = slophouseStatus(curSession);
                         st.lastError = "";
+                    } else if (platform === "localvoices") {
+                        // { link } sets where it is (the game link from its dashboard), { schizo } switches reading
+                        // the schizo prize there, { check } looks again, { disconnect } forgets it
+                        const prev = normalizeLocalVoices(curSession.connections.localvoices);
+                        const lvSession = curSession;
+                        const recheck = () => checkLocalVoices(lvSession).then(() => emitSync(lvSession.userId), () => {});
+                        if (config.disconnect) {
+                            curSession.connections.localvoices = normalizeLocalVoices({});
+                            resetLocalVoices(curSession.userId);
+                            break;
+                        }
+                        if (typeof config.link === "string") {
+                            const parsed = parseLocalVoicesLink(config.link);
+                            if (!parsed) {
+                                Object.assign(localVoicesStatus(curSession), { ok: false, error: "That isn't a Local Voices game link (it looks like http://<pc>:7861/#k=...)" });
+                                break;
+                            }
+                            curSession.connections.localvoices = normalizeLocalVoices({ ...prev, ...parsed, schizo: prev.url ? prev.schizo : true });
+                            void recheck();
+                            break;
+                        }
+                        if (typeof config.schizo === "boolean") {
+                            curSession.connections.localvoices = normalizeLocalVoices({ ...prev, schizo: config.schizo });
+                            if (config.schizo)
+                                void recheck();
+                            break;
+                        }
+                        if (config.check)
+                            void recheck();
                     } else if (platform === "fourthwall") {
                         if (curSession.conFW)
                             curSession.conFW.disconnect();
