@@ -239,6 +239,13 @@ export function shieldHolders(session: TimerUserSession): { [login: string]: num
     return out;
 }
 
+// the command chat uses for michelin boxes right now. while they're the ones in play the mystery box is off, so
+// its own command (!mb) opens and counts michelin boxes: nobody has to learn a new one for twitch plays. !mib
+// keeps working all the time.
+export function michelinChatCommand(session: TimerUserSession, now = Date.now()): string {
+    return michelinLive(session, now) ? String((session as any).mysteryBoxSettings?.command || "mb") : miSettings(session).command;
+}
+
 export function michelinForGame(session: TimerUserSession, now = Date.now()){
     const cfg = miSettings(session);
     return {
@@ -246,7 +253,7 @@ export function michelinForGame(session: TimerUserSession, now = Date.now()){
         // out here instead. on while the feature is on, whatever the mode.
         managed: cfg.enabled && cfg.mode !== "off",
         live: michelinLive(session, now),
-        command: cfg.command,
+        command: michelinChatCommand(session, now),
         opens: michelinPending(session).map((o) => ({ id: o.id, kind: o.kind || "box", item: o.item, title: o.title, login: o.login, by: o.by, seconds: o.seconds, at: o.at,
             ...(o.kind === "weapon" ? { target: o.target || "", blocked: !!o.blocked } : {}) })),
         shields: shieldHolders(session),

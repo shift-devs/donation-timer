@@ -30,7 +30,7 @@ import { testTimerEvent } from "./scheduler";
 import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
 import { makeEquation } from "./algebra";
-import { miSettings, michelinLive, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
+import { miSettings, michelinLive, michelinChatCommand, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
 import { ledgerKey as loginKey } from "./ledger";
 import { DEFAULT_QUICK_REVIVE, normalizeQuickRevive, isReviving, startQuickRevive, endQuickRevive, startChallenge, sayTime, randomChatter, setBoxPayer, shotLanded } from "./quickRevive";
 
@@ -1120,7 +1120,7 @@ export function mysteryBoxView(session: TimerUserSession): any {
         jukebox: session.jukebox || null,
         // the schizo prize, while chat is being read aloud — the source speaks, the tab shows how long is left
         schizo: session.schizo || null,
-        command: kcfg.command,
+        command: kind === "michelin" ? michelinChatCommand(session) : kcfg.command,
         // a wonder box with no music of its own spins to the mystery box's
         music: kind !== "mystery" && kcfg.music ? kcfg.music : cfg.music,
         volume: kind !== "mystery" && kcfg.music ? kcfg.volume : cfg.volume,
@@ -1290,7 +1290,7 @@ export function openBlockedBy(session: TimerUserSession, kind: BoxKind = "myster
         if (!michelinLive(session))
             return mi.mode === "off" ? "Michelin boxes are switched off" : "Michelin boxes only open while the kitchen is open (Twitch Plays)";
     } else if (michelinLive(session))
-        return `${boxWord(kind)}es are off while the kitchen is open — it's Michelin boxes (!${mi.command} open) until Twitch Plays ends`;
+        return `${boxWord(kind)}es are off while the kitchen is open — it's Michelin boxes (!${michelinChatCommand(session)} open) until Twitch Plays ends`;
     if (isOpening(session))
         return "a box is already being opened";
     // one michelin box in the kitchen at a time: the next waits until the game has started the last one
@@ -1512,7 +1512,7 @@ function refundMichelin(session: TimerUserSession, o: MichelinOpen, why: string)
         chatSay(session, `@${o.by} your ${o.title} didn't go off in the kitchen (${why}) — you keep it.`);
         return;
     }
-    const cmd = miSettings(session).command;
+    const cmd = michelinChatCommand(session);
     const held = grantMysteryBox(session, o.login, o.by, 1, "", "michelin");
     emitTerminal(session.userId, `MICHELINBOX — ${o.by}'s ${o.title} didn't run in the kitchen (${why}). Their box is back; they hold ${held}.`);
     chatSay(session, `@${o.by} your Michelin box (${o.title}) couldn't run in the kitchen, so you have it back — !${cmd} open to try again.`);
@@ -3391,7 +3391,7 @@ export function remindUnopened(session: TimerUserSession, login: string, display
     mine[key] = now;
     const who = str(displayName, MAX_NAME) || key;
     const boxLine = n > 0 ? `you have ${n} unopened mystery box${n === 1 ? "" : "es"} — type !${cfg.command} open to open ${n === 1 ? "it" : "one"}!` : "";
-    const miLine = m > 0 ? `you have ${m} unopened Michelin box${m === 1 ? "" : "es"} — type !${mi.command} open to send ${m === 1 ? "it" : "one"} to the kitchen!` : "";
+    const miLine = m > 0 ? `you have ${m} unopened Michelin box${m === 1 ? "" : "es"} — type !${michelinChatCommand(session)} open to send ${m === 1 ? "it" : "one"} to the kitchen!` : "";
     const wbLine = w > 0 ? `${n > 0 ? "You also have" : "you have"} ${w} unopened wonder box${w === 1 ? "" : "es"} — type !${wcfg.command} open to open ${w === 1 ? "it" : "one"}!` : "";
     const dtName = doubleTimeName(cfg);
     const dtLine = doubles > 0
@@ -3419,10 +3419,14 @@ export function handleMysteryBoxChat(session: TimerUserSession, login: string, d
     const head = parts[0].toLowerCase();
     // the mystery box's command wins if the two have been set the same
     const mi = miSettings(session);
-    const kind: BoxKind | "" = head === mbSettings(session).command ? "mystery" : head === wbSettings(session).command ? "wonder"
+    let kind: BoxKind | "" = head === mbSettings(session).command ? "mystery" : head === wbSettings(session).command ? "wonder"
         : mi.enabled && head === mi.command ? "michelin" : "";
     if (!kind)
         return false;
+    // during twitch plays the mystery box is off and michelin boxes are the box: chat's own "!mb open", "!mb count",
+    // "!mb buy" and plain "!mb" act on michelin boxes then. a mod's give/take/stop/test on !mb still means mystery boxes.
+    if (kind === "mystery" && michelinLive(session) && ["", "open", "count", "buy", "shop", "credit", "credits"].includes((parts[1] || "").toLowerCase()))
+        kind = "michelin";
     // "!mib buy" is hell's slophouse's: a viewer spending their game credit on a box. the game hears it in chat
     // itself and hands the box over to this wallet, so the bot says nothing.
     if (kind === "michelin" && /^(buy|shop|credit|credits)$/i.test(parts[1] || ""))

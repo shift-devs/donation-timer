@@ -54,7 +54,9 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 		<Box maxW="960px" mx="auto" textAlign="left">
 			<Text fontSize="sm" color="muted" mb={3}>
 				Hell&apos;s Slophouse&apos;s <b>kitchen events</b> as a third box, with its own wallet. Chat opens one with{" "}
-				<Code fontSize="xs">!{draft.command} open</Code> and counts with <Code fontSize="xs">!{draft.command} count</Code>; mods
+				<Code fontSize="xs">!{draft.command} open</Code> and counts with <Code fontSize="xs">!{draft.command} count</Code>. During Twitch Plays, while mystery boxes are off, chat&apos;s usual{" "}
+				<Code fontSize="xs">!{mbCommand} open</Code> and <Code fontSize="xs">!{mbCommand} count</Code> work on Michelin boxes too, and the bot says{" "}
+				<Code fontSize="xs">!{mbCommand}</Code>; mods
 				get give / take / stop / test, and the Terminal takes <Code fontSize="xs">mib …</Code>. It spins on the same{" "}
 				<b>/mysterybox</b> source with the Mystery Box tab&apos;s reel speed and hold, and the item it lands on <b>runs in
 				the game</b> with whoever opened it. If the kitchen can&apos;t run it, the box goes back to them. While the

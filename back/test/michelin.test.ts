@@ -5,7 +5,7 @@ import http from "http";
 import { AddressInfo } from "net";
 import { TimerUserSession } from "../src/types";
 import { normalizeSlophouse, newSlophouseSecret, handleSlophouseHttp, SLOPHOUSE_TIMER_PATH, SLOPHOUSE_MICHELIN_PATH } from "../src/platforms/slophouse";
-import { normalizeMichelinBox, noteGameOpen, michelinLive, michelinPending, GAME_FRESH_MS, UNTAKEN_REFUND_MS, MICHELIN_IDS } from "../src/michelin";
+import { normalizeMichelinBox, noteGameOpen, michelinLive, michelinForGame, michelinPending, GAME_FRESH_MS, UNTAKEN_REFUND_MS, MICHELIN_IDS } from "../src/michelin";
 import {
     normalizeMysteryBox, normalizeWonderBox, openMysteryBox, boxCount, grantMysteryBox, openBlockedBy, endMysteryBox,
     creditGiftedSubs, handleMysteryBoxChat, expireMichelinOpens, settleMichelinOpen, normalizePrizes, getMysteryBox,
@@ -67,7 +67,7 @@ test("kitchen open: mystery and wonder boxes can't be opened, Michelin boxes can
     grantMysteryBox(s, "ann", "Ann", 1);
     grantMysteryBox(s, "ann", "Ann", 1, "", "michelin");
     noteGameOpen(s, "1");
-    assert.match(openBlockedBy(s, "mystery"), /off while the kitchen is open.*!mib open/);
+    assert.match(openBlockedBy(s, "mystery"), /off while the kitchen is open.*!mb open/);
     assert.match(openBlockedBy(s, "wonder"), /off while the kitchen is open/);
     assert.equal(openBlockedBy(s, "michelin"), "");
     const r = openMysteryBox(s, "ann", "Ann", "mystery");
@@ -193,6 +193,29 @@ test("chat: !mib opens in the kitchen; !mib buy is left to the game; with Michel
     endMysteryBox(s);
     const off = session({ enabled: false });
     assert.equal(handleMysteryBoxChat(off, "eve", "Eve", "!mib open", false), false);
+});
+
+test("chat: in Twitch Plays the usual !mb is the Michelin box (open, count, buy); a mod's !mb give is still mystery boxes", async () => {
+    const s = session({ mode: "on" });
+    grantMysteryBox(s, "eve", "Eve", 2, "", "michelin");
+    grantMysteryBox(s, "eve", "Eve", 1, "", "mystery");
+    assert.equal(michelinForGame(s).command, "mb", "the game is told to say !mb");
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb buy", false), true);
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb", false), true);
+    assert.equal(boxCount(s, "eve", "michelin"), 2, "buy and a plain !mb spend nothing");
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb open", false), true);
+    assert.equal(boxCount(s, "eve", "michelin"), 1, "!mb open sent a Michelin box to the kitchen");
+    assert.equal(boxCount(s, "eve", "mystery"), 1, "and left the mystery box alone");
+    await land();
+    endMysteryBox(s);
+    assert.equal(handleMysteryBoxChat(s, "mod", "Mod", "!mb give eve 1", true), true);
+    assert.equal(boxCount(s, "eve", "mystery"), 2, "a mod's give still means mystery boxes");
+    const after = session({ mode: "off" });
+    grantMysteryBox(after, "eve", "Eve", 1, "", "michelin");
+    assert.equal(michelinForGame(after).command, "mib");
+    handleMysteryBoxChat(after, "eve", "Eve", "!mb open", false);
+    assert.equal(boxCount(after, "eve", "michelin"), 1, "outside Twitch Plays !mb is the mystery box again");
+    endMysteryBox(after);
 });
 
 // ---- the timer's held weapons in the kitchen (SHiFT: "this is also how we get mystery box weapons usable on hells kitchen")

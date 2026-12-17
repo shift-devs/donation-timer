@@ -4,7 +4,7 @@ import { CHAT_CMD_MAX_TIME } from "../config";
 import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
 import { feedEvents, observeState } from "./slophouseFeed";
-import { noteGameOpen, michelinForGame, miSettings } from "../michelin";
+import { noteGameOpen, michelinForGame, miSettings, michelinChatCommand } from "../michelin";
 import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens, spendShieldForGame } from "../mysterybox";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
@@ -270,7 +270,7 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
         const name = cleanText(g.name).slice(0, 25) || login;
         const why = cleanText(g.why).slice(0, 60) || "earned in Hell's Slophouse";
         const held = grantMysteryBox(session, login, name, n, why, "michelin");
-        return { status: 200, body: { ok: true, id, held, command: mi.command } };
+        return { status: 200, body: { ok: true, id, held, command: michelinChatCommand(session) } };
     }
     const id = cleanText(e.id);
     if (!id)
