@@ -184,6 +184,7 @@ test("over http: the timer can be read with the key, even with adding switched o
         assert.equal(r.status, 200);
         const j = await r.json();
         assert.ok(j.timer.remainingMs > 7100_000 && j.timer.remainingMs <= 7200_000);
+        assert.ok(Array.isArray(j.events), "the read also carries the timer's recent events");
         assert.equal((await fetch(base + "/api/slophouse/nope", { headers: { Authorization: `Bearer ${s.connections.slophouse.secret}` } })).status, 404);
     } finally {
         server.close();

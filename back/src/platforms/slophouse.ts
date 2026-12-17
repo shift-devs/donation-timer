@@ -3,6 +3,7 @@ import { TimerUserSession, TimerEvent } from "../types";
 import { CHAT_CMD_MAX_TIME } from "../config";
 import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
+import { feedEvents, observeState } from "./slophouseFeed";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
 // boxes), and its "live timer link" hands that time over as it's earned instead of somebody copying a number off
@@ -255,7 +256,10 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
             const s = sessionForKey(sessions, bearer(req, u.searchParams));
             if (!s || s.loggedOut)
                 return reply(res, { status: 401, body: { ok: false, error: "unknown key" } });
-            return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s) } });
+            // the clock, and what the timer has been doing lately (slophouseFeed.ts) for the game to react to. the
+            // game keeps its own list of the ids it has seen; this just hands over the last hundred.
+            observeState(s);
+            return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s), events: feedEvents(s.userId) } });
         }
         if (u.pathname !== SLOPHOUSE_PATH)
             return reply(res, { status: 404, body: { ok: false, error: "not found" } });

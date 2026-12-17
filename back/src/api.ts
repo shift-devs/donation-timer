@@ -27,6 +27,7 @@ import { normalizeDrops, dropView, startDrop, runDropCommand, clearDropQueue } f
 import { logTimerEvent, sendLogPage } from "./log";
 import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
+import { startSlophouseFeed } from "./platforms/slophouseFeed";
 import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
@@ -361,6 +362,8 @@ export function startApi(){
     });
     wss = new WebSocket.Server({ server });
     server.listen(WSS_PORT);
+    // the read-only feed hell's slophouse reacts to: listens to the broadcasts below, changes nothing
+    startSlophouseFeed((id) => getUserSession(id));
 
     // a server-level socket error (EMFILE, EADDRINUSE after a rebind, ...) must be logged, never thrown
     wss.on("error", (err) => {
