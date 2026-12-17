@@ -204,3 +204,10 @@ test("(2026-12-17) the game's !ms / !mib replies go out through the timer's bot;
     assert.equal(say({ id: "b5", kind: "mib-status", login: "bob", text: "@bob 2 Michelin boxes · !mib to open one" }, 34000), 200, "its own commands are fine");
     assert.equal(say({ id: "b6", kind: "mib-status", login: "bob", text: "@bob again" }, 35000), 429, "one reply per viewer every few seconds");
 });
+
+import { boxWinLine } from "../src/platforms/slophouse";
+test("a box the game hands out is announced in chat with the live command", () => {
+    assert.equal(boxWinLine("ann", 1, "completed a donation order", 1, "mb"), "@ann won a Michelin box (completed a donation order)! Type !mb open to use it.");
+    assert.equal(boxWinLine("bob", 1, "perfect plate", 3, "mib"), "@bob won a Michelin box (perfect plate)! Type !mib open to use it (3 held).");
+    assert.equal(boxWinLine("cy", 2, "episode MVP", 2, "mib"), "@cy won 2 Michelin boxes (episode MVP)! Type !mib open to use it.");
+});
