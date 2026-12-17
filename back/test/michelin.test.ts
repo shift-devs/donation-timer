@@ -185,10 +185,11 @@ test("chat: !mib opens in the kitchen; !mib buy is left to the game; with Michel
     grantMysteryBox(s, "eve", "Eve", 1, "", "michelin");
     assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mib buy", false), true);
     assert.equal(boxCount(s, "eve", "michelin"), 1, "buy does nothing here");
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mib count", false), true);
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mib check", false), true);
+    assert.equal(boxCount(s, "eve", "michelin"), 1, "!mib count / !mib check only count");
     assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mib", false), true);
-    assert.equal(boxCount(s, "eve", "michelin"), 1, "a plain !mib is a count, as it was in the game");
-    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mib open", false), true);
-    assert.equal(boxCount(s, "eve", "michelin"), 0);
+    assert.equal(boxCount(s, "eve", "michelin"), 0, "a plain !mib rolls, like !mb (SHiFT 2026-12-17)");
     await land();
     endMysteryBox(s);
     const off = session({ enabled: false });
@@ -201,10 +202,10 @@ test("chat: in Twitch Plays the usual !mb is the Michelin box (open, count, buy)
     grantMysteryBox(s, "eve", "Eve", 1, "", "mystery");
     assert.equal(michelinForGame(s).command, "mb", "the game is told to say !mb");
     assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb buy", false), true);
+    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb check", false), true);
+    assert.equal(boxCount(s, "eve", "michelin"), 2, "buy and !mb check spend nothing");
     assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb", false), true);
-    assert.equal(boxCount(s, "eve", "michelin"), 2, "buy and a plain !mb spend nothing");
-    assert.equal(handleMysteryBoxChat(s, "eve", "Eve", "!mb open", false), true);
-    assert.equal(boxCount(s, "eve", "michelin"), 1, "!mb open sent a Michelin box to the kitchen");
+    assert.equal(boxCount(s, "eve", "michelin"), 1, "a plain !mb rolls a Michelin box in the kitchen");
     assert.equal(boxCount(s, "eve", "mystery"), 1, "and left the mystery box alone");
     await land();
     endMysteryBox(s);

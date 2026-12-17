@@ -3425,7 +3425,7 @@ export function handleMysteryBoxChat(session: TimerUserSession, login: string, d
         return false;
     // during twitch plays the mystery box is off and michelin boxes are the box: chat's own "!mb open", "!mb count",
     // "!mb buy" and plain "!mb" act on michelin boxes then. a mod's give/take/stop/test on !mb still means mystery boxes.
-    if (kind === "mystery" && michelinLive(session) && ["", "open", "count", "buy", "shop", "credit", "credits"].includes((parts[1] || "").toLowerCase()))
+    if (kind === "mystery" && michelinLive(session) && ["", "open", "count", "check", "buy", "shop", "credit", "credits"].includes((parts[1] || "").toLowerCase()))
         kind = "michelin";
     // "!mib buy" is hell's slophouse's: a viewer spending their game credit on a box. the game hears it in chat
     // itself and hands the box over to this wallet, so the bot says nothing.
@@ -3434,8 +3434,10 @@ export function handleMysteryBoxChat(session: TimerUserSession, login: string, d
     const cfg = boxSettings(session, kind);
     const word = boxWord(kind);
 
-    // a plain "!mib" is a count, not an open: in hell's slophouse it always showed what you hold, and people still type it
-    const action = (parts[1] || "").toLowerCase() || (kind === "michelin" ? "count" : "");
+    // a plain "!mib" rolls, like "!mb" (SHiFT 2026-12-17: "!mib count should count, !mib should roll"); "check" is a
+    // second word for count on every box ("!mib check", "!mb check")
+    const said = (parts[1] || "").toLowerCase();
+    const action = said === "check" ? "count" : said;
     const self = { login: String(login || ""), displayName: String(displayName || login || "") };
 
     if (action === "open" || action === ""){
