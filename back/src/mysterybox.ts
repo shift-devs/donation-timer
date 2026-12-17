@@ -1293,9 +1293,15 @@ export function openBlockedBy(session: TimerUserSession, kind: BoxKind = "myster
         return `${boxWord(kind)}es are off while the kitchen is open — it's Michelin boxes (!${michelinChatCommand(session)} open) until Twitch Plays ends`;
     if (isOpening(session))
         return "a box is already being opened";
-    // one michelin box in the kitchen at a time: the next waits until the game has started the last one
-    if (kind === "michelin" && waitingForKitchen(session))
-        return "the last Michelin box hasn't reached the kitchen yet";
+    // one michelin box in the kitchen at a time: the next waits until the game has started the last one. (2026-12-17)
+    // say which wait it is: the game has it and it's queued behind the event that's running, or it hasn't got there
+    if (kind === "michelin"){
+        const w = waitingForKitchen(session);
+        if (w)
+            return w.taken
+                ? `the last Michelin box (${w.title}) is in the kitchen, waiting for the event that's on to finish`
+                : "the last Michelin box hasn't reached the kitchen yet";
+    }
     if (isReviving(session)){
         const qr = session.quickRevive;
         return qr && qr.spec && qr.spec.dropName ? "a drop is up"

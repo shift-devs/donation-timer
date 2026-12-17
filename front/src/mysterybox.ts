@@ -286,7 +286,7 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
 	{ id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
 	{ id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
 	{ id: "nice", name: "NICE GORDON", weight: 2, seconds: 300, blurb: "Gordon is nice. It's unsettling." },
-	{ id: "buzz", name: "BUZZ LIGHTYEAR: WIRED", weight: 2, seconds: 150, blurb: "Buzz sells WIRED for $20. !buy" },
+	{ id: "buzz", name: "BUZZ LIGHTYEAR: SPACE COKE", weight: 2, seconds: 150, blurb: "Buzz sells space coke for $20. !buy" },
 	{ id: "ray", name: "RAY GUN", weight: 1, seconds: 60, blurb: "Only the opener can !shoot Gordon." },
 	{ id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
 	{ id: "laxative", name: "LAXATIVE ROUND", weight: 1, seconds: 120, blurb: "Customers bolt for the loo." },

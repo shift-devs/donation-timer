@@ -105,7 +105,7 @@ test("an opened Michelin box goes to the game, which takes it, starts it, and on
         assert.deepEqual([o.item, o.login, o.by, o.seconds], ["nyquil", "ann", "Ann", 240]);
         assert.equal((await post({ id: o.id, state: "taken" })).status, 200);
         endMysteryBox(s);
-        assert.match(openBlockedBy(s, "michelin"), /hasn't reached the kitchen/, "one box in the kitchen at a time");
+        assert.match(openBlockedBy(s, "michelin"), /is in the kitchen, waiting for the event that's on to finish/, "one box in the kitchen at a time (taken: it is waiting its turn)");
         assert.equal((await post({ id: o.id, state: "started" })).status, 200);
         assert.equal(michelinPending(s).length, 0);
         assert.equal(openBlockedBy(s, "michelin"), "");
@@ -311,4 +311,18 @@ test("(SHiFT 2026-12-17) the tab's Test spin runs the event in the kitchen too, 
     settleMichelinOpen(s, open!.id, "refund", "the kitchen is closed");
     assert.equal(boxCount(s, "test", "michelin"), 0, "a test that can't run gives nobody a box");
     assert.equal(normalizeMichelinBox({}).prizes.find((p: any) => p.id === "nice").seconds, 300);
+});
+
+test("(2026-12-17) Buzz sells space coke on the reel, even over an old saved WIRED name; the wait message says when the box is already in the kitchen", () => {
+    const buzz = (mi: any) => normalizeMichelinBox(mi).prizes.find((p: any) => p.id === "buzz");
+    assert.equal(buzz({}).name, "BUZZ LIGHTYEAR: SPACE COKE");
+    assert.equal(buzz({ prizes: [{ id: "buzz", name: "BUZZ LIGHTYEAR: WIRED", blurb: "Buzz sells WIRED for $20. !buy" }] }).name, "BUZZ LIGHTYEAR: SPACE COKE");
+    assert.match(buzz({ prizes: [{ id: "buzz", blurb: "Buzz sells WIRED for $20. !buy" }] }).blurb, /space coke/);
+    assert.equal(buzz({ prizes: [{ id: "buzz", name: "My Buzz" }] }).name, "My Buzz", "a name the streamer chose is kept");
+    const s = session({ mode: "on" });
+    grantMysteryBox(s, "eve", "Eve", 2, "", "michelin");
+    s.michelinPending = [{ id: "m1", item: "buzz", title: "BUZZ LIGHTYEAR: SPACE COKE", login: "x", by: "X", seconds: 150, at: Date.now(), taken: Date.now() }] as any;
+    assert.match(openBlockedBy(s, "michelin"), /is in the kitchen, waiting for the event that's on to finish/);
+    s.michelinPending = [{ id: "m2", item: "buzz", title: "BUZZ", login: "x", by: "X", seconds: 150, at: Date.now() }] as any;
+    assert.match(openBlockedBy(s, "michelin"), /hasn't reached the kitchen yet/);
 });

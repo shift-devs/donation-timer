@@ -28,7 +28,7 @@ export const MICHELIN_ITEMS: MichelinItem[] = [
     { id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
     { id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
     { id: "nice", name: "NICE GORDON", weight: 2, seconds: 300, blurb: "Gordon is nice. It's unsettling." },
-    { id: "buzz", name: "BUZZ LIGHTYEAR: WIRED", weight: 2, seconds: 150, blurb: "Buzz sells WIRED for $20. !buy" },
+    { id: "buzz", name: "BUZZ LIGHTYEAR: SPACE COKE", weight: 2, seconds: 150, blurb: "Buzz sells space coke for $20. !buy" },
     { id: "ray", name: "RAY GUN", weight: 1, seconds: 60, blurb: "Only the opener can !shoot Gordon." },
     // extra: no event runs, the crew's subathon time goes up. "seconds" is how much it adds.
     { id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
@@ -86,7 +86,8 @@ function str(v: any, max: number): string {
     return typeof v === "string" ? v.slice(0, max) : "";
 }
 
-const OLD_BLURBS = ["@ a cook to pass it. Hold it at the end and get benched."];
+const OLD_NAMES = ["BUZZ LIGHTYEAR: WIRED"];
+const OLD_BLURBS = ["Buzz sells WIRED for $20. !buy", "@ a cook to pass it. Hold it at the end and get benched."];
 
 // the item list is always the game's eight, in its order. what's stored only changes how each one is set up.
 export function normalizeMichelinPrizes(raw: any): any[] {
@@ -99,7 +100,8 @@ export function normalizeMichelinPrizes(raw: any): any[] {
             profile: "",
             gag: false,
             effect: { kind: "michelin" },
-            name: str(r.name, 60).trim() || item.name,
+            // a name saved while it was still an old default follows the new one (Buzz's WIRED is space coke now)
+            name: (str(r.name, 60).trim() && !OLD_NAMES.includes(str(r.name, 60).trim()) ? str(r.name, 60).trim() : "") || item.name,
             enabled: r.enabled === undefined ? true : !!r.enabled,
             weight: numIn(r.weight, 0, 1000, item.weight),
             seconds: item.type === "weapon" ? 0 : numIn(r.seconds, 1, 3600, item.seconds),
