@@ -139,7 +139,11 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const shHasKey = !!sh.hasKey;
 	const shKey = sh.key || "";
 	const shLast = sh.last || null;
-	const shUrl = `${BASE_URL}/api/slophouse/time`;
+	// the address this dashboard was opened at: it's the one the PC showing it can reach (the timer's front end,
+	// which forwards /api/slophouse to the backend). the game PC is usually the same PC, or on the same network.
+	const shBase = typeof window !== "undefined" ? window.location.origin : BASE_URL;
+	const shUrl = `${shBase}/api/slophouse/time`;
+	const shUrlKey = `${shUrl}?key=${encodeURIComponent(shKey)}`;
 	const [shShowKey, setShShowKey] = useState(false);
 	const toast = useToast();
 	const copy = (text: string, what: string) => {
@@ -366,15 +370,34 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 										In the game: desk → Time to settle → Live timer link
 									</Text>
 									<Text fontSize="xs" color="subtle">
-										Timer: Live · How it gets there: the game sends it · Method: POST · Body: blank
+										Timer: Live · How it gets there: the game sends it · Method: POST · Body: blank. Paste this
+										as the Address (it carries the key, so it works on every game version), then press Send a
+										test there: "Last test from the desk" below proves it got through.
 									</Text>
 									<HStack>
 										<Text fontSize="sm" w="80px">Address</Text>
-										<Code p={2} fontSize="xs" flex="1" overflowX="auto" whiteSpace="nowrap">{shUrl}</Code>
-										<Button size="sm" onClick={() => copy(shUrl, "Address")}>Copy</Button>
+										<Code
+											p={2}
+											fontSize="xs"
+											flex="1"
+											overflowX="auto"
+											whiteSpace="nowrap"
+											cursor="pointer"
+											title={shShowKey ? "Click to hide the key" : "Click to reveal the key"}
+											onClick={() => setShShowKey((v) => !v)}
+										>
+											{shShowKey ? shUrlKey : `${shUrl}?key=${"•".repeat(16)}`}
+										</Code>
+										<Button size="sm" isDisabled={!shKey} onClick={() => copy(shUrlKey, "Address")}>Copy</Button>
 									</HStack>
+									<Text fontSize="xs" color="faint">
+										Game 0.8.2 or newer can instead take the address without the key ({shUrl}) and the key in its
+										Timer key box; either way it also shows this timer live on its desk and moderator link. If the
+										test doesn't arrive, the game PC can't reach this address: use the timer machine's own
+										address on port 3080 (or 3003, the backend directly), same path.
+									</Text>
 									<HStack>
-										<Text fontSize="sm" w="80px">Timer key</Text>
+										<Text fontSize="sm" w="80px">Key only</Text>
 										<Code
 											p={2}
 											fontSize="xs"

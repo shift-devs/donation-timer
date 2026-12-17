@@ -72,26 +72,32 @@ The game works out the subathon time chat earns (tips, mystery boxes) and sends 
 nobody copies it over by hand. Each bit of time is added once: the game retries anything that didn't get through,
 and the timer ignores a repeat it has already added. Caps and stop at zero apply like they do to a donation. Game time never sets off a prize (bonfire sale, double
 time, drops, timebomb), and nothing about the mystery boxes changes.
-The game also reads the timer back, so its screen and its moderator link show the real timer counting.
+From game 0.8.2 the game also reads the timer back, so its desk and moderator link show the real timer counting.
 
 **On the timer** (Settings → Connections → Hell's Slophouse):
 
 1. Press **Set up**. That makes a key and switches the link on.
-2. Copy the **Address** and the **Timer key** (click the dots to reveal it; it's hidden because this page is often on stream).
+2. Copy the **Address**. It's the address the dashboard is open at plus `/api/slophouse/time?key=<key>` (click it to
+   reveal the key; it's hidden because this page is often on stream).
 
-**On the game PC** (the desk, `http://127.0.0.1:11300/desk` → Time to settle this week → Live timer link):
+**On the game PC** (the desk, `http://127.0.0.1:11300/desk` → Time to settle this week → Live timer link). This works on
+the game versions already out (0.8.0, 0.8.1); no game update is needed:
 
 1. If the box above shows time still owed, press **I added it to the timer** first if you already added it by hand.
 2. Timer: **Live**. How it gets there: **The game sends it to an address on my side**.
-3. Address: the one you copied (`http://192.168.1.5:3080/api/slophouse/time`). Method: **POST**. Body: **blank**.
-4. Timer key: paste the key. **Save timer link**, then **Send a test**: the Connections tab shows "Last test from the desk"
-   (tests never change the clock).
+3. Address: the one you copied. Method: **POST**. Body: **blank**. **Save timer link**.
+4. **Send a test**. The Connections tab shows "Last test from the desk" (tests never change the clock). If it doesn't
+   arrive, the game PC can't reach that address: use the timer machine's own address instead, port 3080 (the front
+   end, which forwards `/api/slophouse` to the backend) or 3003 (the backend directly), same path and `?key=`.
+
+Game 0.8.2 and newer can also take the address without `?key=` and the key in the desk's **Timer key** box, and then
+show this timer live on the game's desk and moderator link.
 
 Switching the link off on the timer makes the game hold the time it earns and send it once it's back on. **new key**
 stops the old key at once; paste the new one into the desk.
 
-For other tools: `POST /api/slophouse/time` with `Authorization: Bearer <key>` and the game's event JSON
+For other tools: `POST /api/slophouse/time` with `Authorization: Bearer <key>` (or `?key=<key>`) and the game's event JSON
 (`{"id":42,"seconds":38,"by":"name","reason":"…","at":"…"}`) adds time; `GET /api/slophouse/timer` with the same
-header returns `{"timer":{"remainingMs","paused","boost","stoppedAtZero",…}}`. Both are on port 3003 and, through the
-front end, on 3080.
+header returns `{"timer":{"remainingMs","paused","boost","stoppedAtZero",…}}`. Both answer on the backend's port 3003
+and, through the front end, on 3080.
 
