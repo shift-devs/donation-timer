@@ -1407,18 +1407,17 @@ function landMysteryBox(session: TimerUserSession){
     if (prize && !mb.isTest)
         chatAnnounce(session, `@${mb.openerName || mb.opener} opened a ${boxWord(kind)} and got ${prize.name || "???"}!`, "purple");
     // a michelin box's prize is one of the kitchen's events: it goes to the game to run with the opener
-    // (michelin.ts). a rehearsal doesn't — the game desk can start any event itself.
+    // (michelin.ts). a rehearsal (the tab's Test) goes too, marked test (SHiFT 2026-12-17: "nyquil gordon didn't ragdoll
+    // when I did the test"): it runs in the kitchen, but never refunds a box or adds subathon time.
     if (prize && kind === "michelin" && prize.type === "weapon"){
         // one of the timer's own held weapons, into the same stock the mystery box fills
         if (!mb.isTest)
             grantWeaponCharges(session, prize.id, mb.opener, mb.openerName || mb.opener, prize.charges || 1);
     }
     else if (prize && kind === "michelin"){
-        if (!mb.isTest){
-            const open = addMichelinOpen(session, { item: prize.id, title: prize.name || prize.id, login: mb.opener, by: mb.openerName || mb.opener, seconds: prize.seconds });
-            emitTerminal(session.userId, `MICHELINBOX — ${open.title} is on its way to the kitchen for ${open.by}.`, true);
-            emitSync(session.userId);
-        }
+        const open = addMichelinOpen(session, { item: prize.id, title: prize.name || prize.id, login: mb.opener, by: mb.openerName || mb.opener, seconds: prize.seconds, ...(mb.isTest ? { test: true } : {}) });
+        emitTerminal(session.userId, `MICHELINBOX — ${open.title}${mb.isTest ? " (test)" : ""} is on its way to the kitchen for ${open.by}.`, true);
+        emitSync(session.userId);
     }
     // the effect comes after the push, so the overlay is already showing the prize when the timer jumps
     else if (prize){
@@ -1502,6 +1501,11 @@ export function spendShieldForGame(session: TimerUserSession, login: string): bo
 
 // give a michelin box back to its opener: the kitchen couldn't run it
 function refundMichelin(session: TimerUserSession, o: MichelinOpen, why: string){
+    // a test never came out of anybody's wallet: nothing to give back, just say why it didn't run
+    if (o.test){
+        emitTerminal(session.userId, `MICHELINBOX — test ${o.title} didn't run in the kitchen (${why}).`, false);
+        return;
+    }
     if (o.kind === "weapon"){
         // a weapon that couldn't be used: the charge goes back (and the shield it spent, if it hit one)
         const w = weaponWallet(o.item);
