@@ -6,6 +6,7 @@ import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
 import { feedEvents, observeState } from "./slophouseFeed";
 import { noteGameOpen, michelinForGame, miSettings, michelinChatCommand } from "../michelin";
 import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens, spendShieldForGame } from "../mysterybox";
+import { chatSay } from "../chat";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
 // boxes), and its "live timer link" hands that time over as it's earned instead of somebody copying a number off
@@ -280,6 +281,38 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
 }
 
 export const SLOPHOUSE_MICHELIN_PATH = "/api/slophouse/michelin";
+// the game's chat replies (TTS Michelin stars "!ms", its Michelin box lookups), said by quicksterbot instead of the game's
+// own bot account (owner 2026-12-17: "include the !ms stuff with quicksterbot"). Only the game's own reply kinds, each
+// one @ the viewer it answers, no links and no commands but its own, rate-limited: the key can't make the bot say anything.
+export const SLOPHOUSE_SAY_PATH = "/api/slophouse/say";
+const SAY_KINDS = new Set(["mib-status", "mib-result", "mib-failure", "michelin-open", "star-check", "star-queued", "star-blocked", "star-played", "drops-status"]);
+const SAY_PER_LOGIN_MS = 8000, SAY_PER_MINUTE = 20;
+const sayState: { [userId: number]: { ids: string[], at: number[], last: { [login: string]: number } } } = {};
+export function receiveSlophouseSay(session: TimerUserSession, e: any, now = Date.now()): { status: number, body: any } {
+    const id = String(e?.id ?? "").replace(/[^\w-]/g, "").slice(0, 40);
+    const kind = String(e?.kind ?? "");
+    const login = String(e?.login ?? "").toLowerCase();
+    const text = String(e?.text ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+    if (!SAY_KINDS.has(kind))
+        return { status: 400, body: { ok: false, error: "not one of the game's reply kinds" } };
+    if (!/^[a-z0-9_]{1,25}$/.test(login) || !text || text.length > 300)
+        return { status: 400, body: { ok: false, error: "say who it answers (login) and the line (text, up to 300 characters)" } };
+    const lower = text.toLowerCase();
+    if (!lower.startsWith("@" + login + " ") && !lower.startsWith("@" + login + "'s "))
+        return { status: 400, body: { ok: false, error: "a reply starts with @ the viewer it answers" } };
+    if (/https?:|www\.|\.(?:com|net|org|gg|tv|ly)\b/i.test(text) || /(?:^|\s)[!/.](?!(?:ms|mib|mb)\b)[a-z]/i.test(text.slice(login.length + 2)))
+        return { status: 400, body: { ok: false, error: "no links or commands but the game's own (!ms, !mib, !mb)" } };
+    const st = sayState[session.userId] || (sayState[session.userId] = { ids: [], at: [], last: {} });
+    if (id && st.ids.includes(id))
+        return { status: 200, body: { ok: true, duplicate: true } };
+    st.at = st.at.filter((t) => now - t < 60000);
+    if (st.at.length >= SAY_PER_MINUTE || now - (st.last[login] ?? -Infinity) < SAY_PER_LOGIN_MS)
+        return { status: 429, body: { ok: false, error: "too many replies right now" } };
+    st.at.push(now); st.last[login] = now;
+    if (id){ st.ids.push(id); if (st.ids.length > 200) st.ids.splice(0, st.ids.length - 200); }
+    chatSay(session, text);
+    return { status: 200, body: { ok: true } };
+}
 export const SLOPHOUSE_PATH = "/api/slophouse/time";
 export const SLOPHOUSE_TIMER_PATH = "/api/slophouse/timer";
 
@@ -335,6 +368,21 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
             }
             expireMichelinOpens(s);
             return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s), events: feedEvents(s.userId), michelin: michelinForGame(s) } });
+        }
+        if (u.pathname === SLOPHOUSE_SAY_PATH){
+            if (req.method !== "POST")
+                return reply(res, { status: 405, body: { ok: false, error: "use POST" } });
+            const s = sessionForKey(sessions, bearer(req, u.searchParams));
+            if (!s || s.loggedOut)
+                return reply(res, { status: 401, body: { ok: false, error: "unknown key" } });
+            let input: any = {};
+            try {
+                const text = await readBody(req);
+                input = text.trim() ? JSON.parse(text) : {};
+            } catch {
+                return reply(res, { status: 400, body: { ok: false, error: "the body isn't JSON" } });
+            }
+            return reply(res, receiveSlophouseSay(s, input));
         }
         if (u.pathname === SLOPHOUSE_MICHELIN_PATH){
             if (req.method !== "POST")

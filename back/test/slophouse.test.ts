@@ -190,3 +190,17 @@ test("over http: the timer can be read with the key, even with adding switched o
         server.close();
     }
 });
+
+import { receiveSlophouseSay } from "../src/platforms/slophouse";
+test("(2026-12-17) the game's !ms / !mib replies go out through the timer's bot; only its own reply kinds, @ the viewer, no links or other commands, rate-limited", () => {
+    const s: any = { userId: 9101, name: "t" };
+    const say = (e: any, now = 1000) => receiveSlophouseSay(s, e, now).status;
+    assert.equal(say({ id: "a1", kind: "star-check", login: "ann", text: "@ann has 2 TTS Michelin stars (4 bought this week)" }), 200);
+    assert.equal(say({ id: "a1", kind: "star-check", login: "ann", text: "@ann has 2 TTS Michelin stars" }, 20000), 200, "a repeat id is fine (not said twice)");
+    assert.equal(say({ id: "b1", kind: "star-check", login: "bob", text: "@ann hi" }, 30000), 400, "must @ the viewer it answers");
+    assert.equal(say({ id: "b2", kind: "anything", login: "bob", text: "@bob hi" }, 31000), 400, "only the game's reply kinds");
+    assert.equal(say({ id: "b3", kind: "mib-status", login: "bob", text: "@bob go to evil.com" }, 32000), 400, "no links");
+    assert.equal(say({ id: "b4", kind: "mib-status", login: "bob", text: "@bob type !ban everyone" }, 33000), 400, "no other commands");
+    assert.equal(say({ id: "b5", kind: "mib-status", login: "bob", text: "@bob 2 Michelin boxes · !mib to open one" }, 34000), 200, "its own commands are fine");
+    assert.equal(say({ id: "b6", kind: "mib-status", login: "bob", text: "@bob again" }, 35000), 429, "one reply per viewer every few seconds");
+});
