@@ -27,7 +27,7 @@ export type MichelinItem = { id: string, name: string, weight: number, seconds: 
 export const MICHELIN_ITEMS: MichelinItem[] = [
     { id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
     { id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
-    { id: "nice", name: "NICE GORDON", weight: 2, seconds: 180, blurb: "Gordon is nice. It's unsettling." },
+    { id: "nice", name: "NICE GORDON", weight: 2, seconds: 300, blurb: "Gordon is nice. It's unsettling." },
     { id: "buzz", name: "BUZZ LIGHTYEAR: WIRED", weight: 2, seconds: 150, blurb: "Buzz sells WIRED for $20. !buy" },
     { id: "ray", name: "RAY GUN", weight: 1, seconds: 60, blurb: "Only the opener can !shoot Gordon." },
     // extra: no event runs, the crew's subathon time goes up. "seconds" is how much it adds.
@@ -193,6 +193,7 @@ export type MichelinOpen = {
     seconds: number     // how long it runs (extra: how much time it adds)
     at: number          // when it landed
     taken?: number      // when the game said it has it
+    test?: boolean      // a rehearsal from the tab's Test button: runs in the kitchen, but never refunds a box or adds time
 };
 
 // the game didn't pick it up: the game is gone, so the box goes back
@@ -213,7 +214,7 @@ export function normalizeMichelinPending(raw: any): MichelinOpen[] {
         .slice(-20)
         .map((o: any) => ({
             id: o.id.slice(0, 40), item: o.item, title: str(o.title, 60), login: o.login.slice(0, 25), by: str(o.by, 25),
-            seconds: numIn(o.seconds, 0, 3600, 60), at: Number(o.at) || Date.now(), ...(o.taken ? { taken: Number(o.taken) } : {}),
+            seconds: numIn(o.seconds, 0, 3600, 60), at: Number(o.at) || Date.now(), ...(o.taken ? { taken: Number(o.taken) } : {}), ...(o.test ? { test: true } : {}),
             ...(o.kind === "weapon" ? { kind: "weapon" as const, target: str(o.target, 25), blocked: !!o.blocked } : {}),
         }));
 }
@@ -257,7 +258,7 @@ export function michelinForGame(session: TimerUserSession, now = Date.now()){
         managed: cfg.enabled && cfg.mode !== "off",
         live: michelinLive(session, now),
         command: michelinChatCommand(session, now),
-        opens: michelinPending(session).map((o) => ({ id: o.id, kind: o.kind || "box", item: o.item, title: o.title, login: o.login, by: o.by, seconds: o.seconds, at: o.at,
+        opens: michelinPending(session).map((o) => ({ id: o.id, kind: o.kind || "box", item: o.item, title: o.title, ...(o.test ? { test: true } : {}), login: o.login, by: o.by, seconds: o.seconds, at: o.at,
             ...(o.kind === "weapon" ? { target: o.target || "", blocked: !!o.blocked } : {}) })),
         shields: shieldHolders(session),
     };

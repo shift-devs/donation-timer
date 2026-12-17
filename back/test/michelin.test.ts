@@ -295,3 +295,19 @@ test("the hot potato's blurb says the holder's tips go to whoever started it, ev
     assert.match(potato({ prizes: [{ id: "potato", blurb: "@ a cook to pass it. Hold it at the end and get benched." }] }).blurb, /tips go to whoever started it/);
     assert.equal(potato({ prizes: [{ id: "potato", blurb: "my own words" }] }).blurb, "my own words", "the streamer's own text is kept");
 });
+
+import { testMysteryBox } from "../src/mysterybox";
+test("(SHiFT 2026-12-17) the tab's Test spin runs the event in the kitchen too, marked test: no box refunded, Nice Gordon 5 min", async () => {
+    const s = session({ mode: "on" });
+    assert.equal(testMysteryBox(s, "nyquil", "michelin").ok, true);
+    await land();
+    endMysteryBox(s);
+    const open = michelinPending(s).at(-1);
+    assert.ok(open, "the test went to the game");
+    assert.equal(open?.item, "nyquil");
+    assert.equal(open?.test, true);
+    assert.equal(michelinForGame(s).opens.at(-1)?.test, true, "the game is told it's a test");
+    settleMichelinOpen(s, open!.id, "refund", "the kitchen is closed");
+    assert.equal(boxCount(s, "test", "michelin"), 0, "a test that can't run gives nobody a box");
+    assert.equal(normalizeMichelinBox({}).prizes.find((p: any) => p.id === "nice").seconds, 300);
+});
