@@ -128,7 +128,7 @@ function normalizeEventRaffle(raw: any): any {
         giveBoxes: typeof r.giveBoxes === "boolean" ? r.giveBoxes : null,
         boxesPerWinner: inRange(r.boxesPerWinner, 1, 99),
         // mystery or wonder boxes; null = whatever the Raffle tab says
-        boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" ? r.boxKind : null,
+        boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" || r.boxKind === "michelin" ? r.boxKind : null,
     };
 }
 

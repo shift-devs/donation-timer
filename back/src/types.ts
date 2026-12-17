@@ -101,6 +101,11 @@ export interface TimerUserSession {
     // the wonder box: its settings and prize list, and its ledger of unopened boxes (see mysterybox.ts)
     wonderBoxSettings: any
     wonderBoxes: any
+    // the michelin box (hell's slophouse's kitchen events): its settings and item list, its ledger, and the boxes
+    // that landed and are on their way to the game (see michelin.ts). all persisted.
+    michelinBoxSettings: any
+    michelinBoxes: any
+    michelinPending: any
     // cumulative gift sub tallies toward the next box, same shape again. persisted: it's half-earned
     giftSubProgress: any
     // the box being opened right now: the reel, who is opening it, which prize it lands on. transient, like

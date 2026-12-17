@@ -63,7 +63,7 @@ export function canonRaffle(raw: any) {
 		winners: numIn(r.winners, 1, MAX_RAFFLE_WINNERS, d.winners),
 		giveBoxes: r.giveBoxes === undefined ? d.giveBoxes : !!r.giveBoxes,
 		boxesPerWinner: numIn(r.boxesPerWinner, 1, 99, d.boxesPerWinner),
-		boxKind: r.boxKind === "wonder" ? "wonder" : "mystery",
+		boxKind: r.boxKind === "wonder" || r.boxKind === "michelin" ? r.boxKind : "mystery",
 		announceInChat: r.announceInChat === undefined ? d.announceInChat : !!r.announceInChat,
 		music: str(r.music, 200, d.music),
 		volume: vol(r.volume, d.volume),
@@ -97,7 +97,7 @@ export function raffleCommand(o: { seconds?: number | null, winners?: number | n
 		parts.push("boxes=0");
 	else if (o.giveBoxes === true)
 		parts.push(`boxes=${o.boxesPerWinner != null ? o.boxesPerWinner : 1}`);
-	if (o.giveBoxes !== false && (o.boxKind === "mystery" || o.boxKind === "wonder"))
+	if (o.giveBoxes !== false && (o.boxKind === "mystery" || o.boxKind === "wonder" || o.boxKind === "michelin"))
 		parts.push(`kind=${o.boxKind}`);
 	if (o.title && o.title.trim())
 		parts.push(`title=${q(o.title)}`);

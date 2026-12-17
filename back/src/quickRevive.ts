@@ -224,7 +224,7 @@ export interface ChallengeSpec {
     // cup, voteup and shell: how many boxes the winner gets (whoever is "it" at the end / the most-voted)
     prizeBoxes?: number
     // …and which kind of box that is. absent = mystery, which is all they paid before wonder boxes could be won
-    prizeBoxKind?: "mystery" | "wonder"
+    prizeBoxKind?: "mystery" | "wonder" | "michelin"
     // cup, voteup, shell and algebra: a giveaway the winner also wins (blank = none), logged for the client to
     // ship by the hook that pays them
     prizeGiveaway?: string
@@ -243,7 +243,7 @@ export interface ChallengeSpec {
 
 // paying somebody boxes lives in mysterybox.ts, which imports this file — so it hands its payer in at load
 // rather than this file importing it back
-type BoxPayer = (session: TimerUserSession, kind: "mystery" | "wonder", login: string, name: string, n: number, why: string) => void;
+type BoxPayer = (session: TimerUserSession, kind: "mystery" | "wonder" | "michelin", login: string, name: string, n: number, why: string) => void;
 let payBoxes: BoxPayer | undefined;
 export function setBoxPayer(fn: BoxPayer){
     payBoxes = fn;
@@ -259,7 +259,7 @@ function pay(session: TimerUserSession, spec: ChallengeSpec, login: string, name
         emitTerminal(session.userId, `${spec.title} — couldn't pay ${name} (${why}): nothing to pay boxes with.`);
         return;
     }
-    payBoxes(session, spec.prizeBoxKind === "wonder" ? "wonder" : "mystery", login, name, n, why);
+    payBoxes(session, spec.prizeBoxKind === "wonder" || spec.prizeBoxKind === "michelin" ? spec.prizeBoxKind : "mystery", login, name, n, why);
 }
 
 // one thing chat can be asked to say: the phrase, how many lines have to say it, and how long they get
@@ -339,7 +339,7 @@ function chantSubtitle(spec: ChallengeSpec): string {
 
 // a game's box prize in words: "3 mystery boxes", "1 wonder box"
 function prizeBoxesText(spec: ChallengeSpec, n = Number(spec.prizeBoxes) || 0): string {
-    return `${n} ${spec.prizeBoxKind === "wonder" ? "wonder" : "mystery"} box${n === 1 ? "" : "es"}`;
+    return `${n} ${spec.prizeBoxKind === "wonder" ? "wonder" : spec.prizeBoxKind === "michelin" ? "Michelin" : "mystery"} box${n === 1 ? "" : "es"}`;
 }
 
 // what a one-winner game (cup, shell, vote 'em up) is worth, in words: its boxes, its giveaway, or both —

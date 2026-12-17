@@ -9,6 +9,7 @@ import { normalizeRaffle, endRaffleTimers } from "./raffle";
 import { normalizeBoxBoard, normalizeBoxBoardTally } from "./boxBoard";
 import { normalizeChatPermissions } from "./chatPermissions";
 import { normalizeMysteryBox, normalizeWonderBox, foldWonderPrizes, normalizeBoxes, resumeChatModes, endMysteryBoxTimers } from "./mysterybox";
+import { normalizeMichelinBox, normalizeMichelinPending } from "./michelin";
 import { forgetTwitchBot } from "./platforms/twitchBot";
 import { endPauseTimer, endBoostTimer } from "./timer";
 import { endQuickReviveTimers } from "./quickRevive";
@@ -111,6 +112,9 @@ export function loginUser(inObj: Object){
     lvObj.mysteryBoxSettings = foldWonderPrizes(lvObj.mysteryBoxSettings, lvObj.wonderBoxSettings);
     lvObj.wonderBoxSettings = normalizeWonderBox(lvObj.wonderBoxSettings, lvObj.mysteryBoxSettings);
     lvObj.wonderBoxes = normalizeBoxes(lvObj.wonderBoxes);   // and unopened wonder boxes
+    lvObj.michelinBoxSettings = normalizeMichelinBox(lvObj.michelinBoxSettings);
+    lvObj.michelinBoxes = normalizeBoxes(lvObj.michelinBoxes); // and unopened michelin boxes
+    lvObj.michelinPending = normalizeMichelinPending(lvObj.michelinPending); // and ones on their way to the game
     lvObj.giftSubProgress = normalizeBoxes(lvObj.giftSubProgress); // and gift subs counted toward a box
     lvObj.mysterybox = undefined;   // a spin doesn't, for the same reason a firesale run doesn't
     lvObj.quickRevive = undefined;  // nor a quick revive: the clock dies with the process that was running it

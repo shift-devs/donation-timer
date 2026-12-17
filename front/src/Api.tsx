@@ -193,7 +193,13 @@ export function setWonderBoxSettings(ws: WebSocket, settings: any) {
 	return 1;
 }
 
-export function giveMysteryBox(ws: WebSocket, name: string, count: number, kind: "mystery" | "wonder" = "mystery") {
+// the michelin box tab's, likewise
+export function setMichelinBoxSettings(ws: WebSocket, settings: any) {
+	send(ws, { event: "setMichelinBoxSettings", settings: settings });
+	return 1;
+}
+
+export function giveMysteryBox(ws: WebSocket, name: string, count: number, kind: "mystery" | "wonder" | "michelin" = "mystery") {
 	send(ws, { event: "giveMysteryBox", name: name, count: count, kind: kind });
 	return 1;
 }
@@ -253,7 +259,7 @@ export function clearGiftSubProgress(ws: WebSocket) {
 }
 
 // spin the reel onto a prize for real, without spending anybody's box. the effect fires.
-export function testMysteryBox(ws: WebSocket, prizeId: string, kind: "mystery" | "wonder" = "mystery") {
+export function testMysteryBox(ws: WebSocket, prizeId: string, kind: "mystery" | "wonder" | "michelin" = "mystery") {
 	send(ws, { event: "testMysteryBox", prizeId: prizeId, kind: kind });
 	return 1;
 }

@@ -198,6 +198,22 @@ export const USER_TABLE = {
         allowNull: false,
         defaultValue: {}
     },
+    // the michelin box's settings, its ledger, and the boxes on their way to the game (see migration add-michelinbox)
+    michelinBoxSettings: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: {}
+    },
+    michelinBoxes: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: {}
+    },
+    michelinPending: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: []
+    },
     // gift subs counted toward a box in cumulative mode (see migration add-gift-sub-progress)
     giftSubProgress: {
         type: DataTypes.JSONB,
@@ -360,6 +376,9 @@ export async function dbCreate(inObj: Object){
         shields: lvObj.shields,
         wonderBoxSettings: lvObj.wonderBoxSettings,
         wonderBoxes: lvObj.wonderBoxes,
+        michelinBoxSettings: lvObj.michelinBoxSettings,
+        michelinBoxes: lvObj.michelinBoxes,
+        michelinPending: lvObj.michelinPending,
         giftSubProgress: lvObj.giftSubProgress,
         dropSettings: lvObj.dropSettings,
         dropState: lvObj.dropState,
@@ -424,6 +443,9 @@ export async function dbUpdate(sessions: TimerUserSession[]){
                 shields: curSession.shields,
                 wonderBoxSettings: curSession.wonderBoxSettings,
                 wonderBoxes: curSession.wonderBoxes,
+                michelinBoxSettings: curSession.michelinBoxSettings,
+                michelinBoxes: curSession.michelinBoxes,
+                michelinPending: curSession.michelinPending,
                 giftSubProgress: curSession.giftSubProgress,
                 dropSettings: curSession.dropSettings,
                 dropState: curSession.dropState,

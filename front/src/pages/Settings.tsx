@@ -16,6 +16,7 @@ import Raffle from "./Settings/Raffle";
 import Drops from "./Settings/Drops";
 import MysteryBox from "./Settings/MysteryBox";
 import WonderBox from "./Settings/WonderBox";
+import MichelinBox from "./Settings/MichelinBox";
 import BoxBoard from "./Settings/BoxBoard";
 import Permissions from "./Settings/Permissions";
 import Giveaways from "./Settings/Giveaways";
@@ -292,6 +293,7 @@ const Settings: React.FC = () => {
 						<Tab>Raffle</Tab>
 						<Tab>Mystery Box</Tab>
 						<Tab>Wonder Box</Tab>
+						<Tab>Michelin Box</Tab>
 						<Tab>Drops</Tab>
 						<Tab>Box Board</Tab>
 						<Tab>Permissions</Tab>
@@ -345,19 +347,22 @@ const Settings: React.FC = () => {
 							<ActivePanel active={tabIndex === 12}><WonderBox ws={ws} settings={settings} run={mysterybox} products={fwProducts} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 13}><Drops ws={ws} token={token} settings={settings} revive={quickRevive} /></ActivePanel>
+							<ActivePanel active={tabIndex === 13}><MichelinBox ws={ws} settings={settings} run={mysterybox} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 14}><BoxBoard ws={ws} token={token} settings={settings} products={fwProducts} /></ActivePanel>
+							<ActivePanel active={tabIndex === 14}><Drops ws={ws} token={token} settings={settings} revive={quickRevive} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 15}><Permissions ws={ws} settings={settings} /></ActivePanel>
+							<ActivePanel active={tabIndex === 15}><BoxBoard ws={ws} token={token} settings={settings} products={fwProducts} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 16}><Giveaways ws={ws} settings={settings} /></ActivePanel>
+							<ActivePanel active={tabIndex === 16}><Permissions ws={ws} settings={settings} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 17}><Controls ws={ws} token={token} settings={settings} /></ActivePanel>
+							<ActivePanel active={tabIndex === 17}><Giveaways ws={ws} settings={settings} /></ActivePanel>
+						</TabPanel>
+						<TabPanel>
+							<ActivePanel active={tabIndex === 18}><Controls ws={ws} token={token} settings={settings} /></ActivePanel>
 						</TabPanel>
 					</TabPanels>
 				</Tabs>

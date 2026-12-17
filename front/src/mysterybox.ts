@@ -212,7 +212,7 @@ export function canonPrize(raw: any, i: number) {
 			shotBoxes: numIn(e.shotBoxes, 0, 99, 0),
 			countSound: typeof e.countSound === "string" ? e.countSound.slice(0, 300) : "",
 			countVolume: Math.min(1, Math.max(0, Number.isFinite(Number(e.countVolume)) ? Number(e.countVolume) : 1)),
-			boxKind: e.boxKind === "wonder" ? "wonder" : "mystery",
+			boxKind: e.boxKind === "wonder" || e.boxKind === "michelin" ? e.boxKind : "mystery",
 			winSound: typeof e.winSound === "string" ? e.winSound.slice(0, 300) : "",
 			winVolume: Math.min(1, Math.max(0, Number.isFinite(Number(e.winVolume)) ? Number(e.winVolume) : 1)),
 			failSound: typeof e.failSound === "string" ? e.failSound.slice(0, 300) : "",
@@ -276,6 +276,61 @@ export function canonWonderBox(raw: any) {
 		volume: Math.min(1, Math.max(0, Number.isFinite(Number(r.volume)) ? Number(r.volume) : d.volume)),
 		titleColor: hexOr(r.titleColor, d.titleColor),
 		pulseColor: hexOr(r.pulseColor, d.pulseColor),
+	};
+}
+
+// the michelin box: hell's slophouse's kitchen events as a third box, on while the game's kitchen is open (twitch
+// plays). its item list is always the game's eight events in the game's order. same rules as back/src/michelin.ts's
+// normalizeMichelinBox, key for key (the tab compares the two to know its edits have landed).
+export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds: number, blurb: string }[] = [
+	{ id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
+	{ id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
+	{ id: "nice", name: "NICE GORDON", weight: 2, seconds: 180, blurb: "Gordon is nice. It's unsettling." },
+	{ id: "buzz", name: "BUZZ LIGHTYEAR: WIRED", weight: 2, seconds: 150, blurb: "Buzz sells WIRED for $20. !buy" },
+	{ id: "ray", name: "RAY GUN", weight: 1, seconds: 60, blurb: "Only the opener can !shoot Gordon." },
+	{ id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
+	{ id: "laxative", name: "LAXATIVE ROUND", weight: 1, seconds: 120, blurb: "Customers bolt for the loo." },
+	{ id: "birth", name: "SURPRISE DELIVERY", weight: 1, seconds: 45, blurb: "Somebody is having a baby. Push!" },
+];
+
+export function canonMichelinBox(raw: any) {
+	const r = raw && typeof raw === "object" ? raw : {};
+	const list: any[] = Array.isArray(r.prizes) ? r.prizes : [];
+	const intIn = (v: any, min: number, max: number, f: number) => {
+		const n = Math.trunc(Number(v));
+		return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : f;
+	};
+	const str = (v: any, max: number) => typeof v === "string" ? v.slice(0, max) : "";
+	const color = (v: any, f: string) => typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v : f;
+	return {
+		enabled: r.enabled === undefined ? true : !!r.enabled,
+		mode: ["auto", "on", "off"].includes(r.mode) ? r.mode : "auto",
+		allowOpening: r.allowOpening === undefined ? true : !!r.allowOpening,
+		cooldownSec: intIn(r.cooldownSec, 0, 3600, 0),
+		command: (typeof r.command === "string" ? r.command.trim().replace(/^!/, "").toLowerCase().slice(0, 30) : "") || "mib",
+		activeProfile: "",
+		giftSubs: r.giftSubs === undefined ? true : !!r.giftSubs,
+		music: str(r.music, 300),
+		volume: Math.min(1, Math.max(0, Number.isFinite(Number(r.volume)) ? Number(r.volume) : 0.7)),
+		titleColor: color(r.titleColor, "#ffffff"),
+		pulseColor: color(r.pulseColor, "#e4002b"),
+		prizes: MICHELIN_ITEMS.map((item) => {
+			const p = list.find((x: any) => x && x.id === item.id) || {};
+			return {
+				id: item.id,
+				profile: "",
+				gag: false,
+				effect: { kind: "michelin" },
+				name: str(p.name, 60).trim() || item.name,
+				enabled: p.enabled === undefined ? true : !!p.enabled,
+				weight: intIn(p.weight, 0, 1000, item.weight),
+				seconds: intIn(p.seconds, 1, 3600, item.seconds),
+				image: str(p.image, 300),
+				sound: str(p.sound, 300),
+				volume: Math.min(1, Math.max(0, Number.isFinite(Number(p.volume)) ? Number(p.volume) : 1)),
+				blurb: typeof p.blurb === "string" ? p.blurb.slice(0, 120) : item.blurb,
+			};
+		}),
 	};
 }
 

@@ -120,7 +120,7 @@ const Raffle: React.FC<{ ws: any; token: string | null; settings: any; run: any 
 	const entrants: string[] = run && Array.isArray(run.names) ? run.names : [];
 	// whichever kind of box the winners get, switched on on its own tab
 	const wonder = draft.boxKind === "wonder";
-	const kindSettings = wonder ? settings.wonderBoxSettings : settings.mysteryBoxSettings;
+	const kindSettings = wonder ? settings.wonderBoxSettings : draft.boxKind === "michelin" ? settings.michelinBoxSettings : settings.mysteryBoxSettings;
 	const mbOn = !(kindSettings && kindSettings.enabled === false);
 	const clashesWithFiresale = settings.firesaleSettings && settings.firesaleSettings.command === draft.command;
 
@@ -305,6 +305,7 @@ const Raffle: React.FC<{ ws: any; token: string | null; settings: any; run: any 
 							<Select size="sm" maxW="160px" value={draft.boxKind} onChange={(e) => patch({ boxKind: e.target.value })}>
 								<option value="mystery">mystery box{draft.boxesPerWinner === 1 ? "" : "es"}</option>
 								<option value="wonder">wonder box{draft.boxesPerWinner === 1 ? "" : "es"}</option>
+								<option value="michelin">Michelin box{draft.boxesPerWinner === 1 ? "" : "es"}</option>
 							</Select>
 							<Text fontSize="sm" color="muted">
 								for each winner, banked the moment they&apos;re drawn

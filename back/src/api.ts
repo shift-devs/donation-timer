@@ -4,7 +4,7 @@ import axios, { AxiosResponse } from "axios";
 import WebSocket from "ws";
 import { WSS_PORT, WS_FORCE_SYNC_TIME, WS_HB_TIME, WS_MSG_BURST, WS_MSG_RATE, CLIENT_ID, ALLOWED_USERS } from "./config";
 import { TimerWebSocket } from "./types";
-import { bus, emitSync, emitFwAlert, reportError } from "./bus";
+import { bus, emitSync, emitFwAlert, emitTerminal, reportError } from "./bus";
 import { usersModel, dbCreate, USER_TABLE } from "./db";
 import { DEFAULT_RATES, normalizeRates } from "./rates";
 import { normalizeTimerEvents, normalizeEventLayers } from "./timerEvents";
@@ -14,6 +14,8 @@ import { normalizeBoxBoard, boxBoardView, resetBoxBoard, runBoxBoardCommand } fr
 import { normalizeChatPermissions, mergeChatPermissions } from "./chatPermissions";
 import { normalizeFiresale, firesaleView, startFiresale, stopFiresale, declareFiresaleWinner, endRun, pushFiresale, runFiresaleCommand } from "./firesale";
 import { updateGiveawayWin, deleteGiveawayWin } from "./giveaways";
+import { BoxKind, expireMichelinOpens } from "./mysterybox";
+import { normalizeMichelinBox, michelinLive, gameOpenView, michelinPending } from "./michelin";
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
 import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor } from "./session";
@@ -139,11 +141,16 @@ function wsSync(ws: TimerWebSocket) {
             mysterybox: mysteryBoxView(curSession),
             mysteryBoxSettings: curSession.mysteryBoxSettings || {},
             wonderBoxSettings: curSession.wonderBoxSettings || {},
+            // the michelin box tab: its settings, whether it's on right now and what the game last said, and the
+            // boxes on their way to the kitchen
+            michelinBoxSettings: curSession.michelinBoxSettings || {},
+            michelin: { live: michelinLive(curSession), game: gameOpenView(curSession), pending: michelinPending(curSession) },
             // the quick revive challenge on that source (idle when there isn't one)
             quickRevive: quickReviveView(curSession),
             // the ledgers, for the dashboard tab's lists of who is holding what
             mysteryBoxes: curSession.mysteryBoxes || {},
             wonderBoxes: curSession.wonderBoxes || {},
+            michelinBoxes: curSession.michelinBoxes || {},
             rayguns: curSession.rayguns || {},
             thunderguns: curSession.thunderguns || {},
             firstAid: curSession.firstAid || {},
@@ -350,6 +357,11 @@ async function wsLogin(ws: TimerWebSocket, accessToken: string){
 
 const SLOPHOUSE_PREFIX = "/api/slophouse/";
 
+// a dashboard message's box kind
+function boxKindOf(k: any): BoxKind {
+    return k === "wonder" || k === "michelin" ? k : "mystery";
+}
+
 export function startApi(){
     // one port for both: websocket upgrades go to the socket server below, plain http is the inbound hooks
     // (hell's slophouse pushing game time). before the hooks this was a bare websocket server, which answered
@@ -373,6 +385,31 @@ export function startApi(){
     // the read-only feed hell's slophouse reacts to: listens to the broadcasts below, changes nothing
     startSlophouseFeed((id) => getUserSession(id));
     startLocalVoicesChecks(() => sessions);
+    // michelin boxes: refund any the game never picked up, and tell the dashboard and the overlay when the kitchen
+    // opening or closing switches which boxes are on (the game's reads notice it too; this catches a game that
+    // simply went quiet)
+    const miWas: { [userId: number]: boolean } = {};
+    const miTick = setInterval(() => {
+        for (const s of sessions){
+            if (!s || !s.userId || s.loggedOut)
+                continue;
+            try {
+                expireMichelinOpens(s);
+                const live = michelinLive(s);
+                if (miWas[s.userId] !== undefined && miWas[s.userId] !== live){
+                    emitTerminal(s.userId, live ? "MICHELINBOX — the kitchen is open: Michelin boxes are on, mystery and wonder boxes are off until Twitch Plays ends."
+                        : "MICHELINBOX — the kitchen closed: mystery and wonder boxes are back on, Michelin boxes wait for the next Twitch Plays.", true);
+                    pushMysteryBox(s);
+                    emitSync(s.userId);
+                }
+                miWas[s.userId] = live;
+            } catch (err) {
+                console.log("michelin tick:", err);
+            }
+        }
+    }, 5000);
+    if (miTick.unref)
+        miTick.unref();
 
     // a server-level socket error (EMFILE, EADDRINUSE after a rebind, ...) must be logged, never thrown
     wss.on("error", (err) => {
@@ -888,13 +925,22 @@ export function startApi(){
                     pushMysteryBox(curSession);
                     break;
                 }
+                case "setMichelinBoxSettings": {
+                    // the michelin box tab, same arrangement again
+                    const patch = jData.settings && typeof jData.settings === "object" && !Array.isArray(jData.settings)
+                        ? jData.settings
+                        : {};
+                    curSession.michelinBoxSettings = normalizeMichelinBox({ ...(curSession.michelinBoxSettings || {}), ...patch });
+                    pushMysteryBox(curSession);
+                    break;
+                }
                 case "giveMysteryBox": {
                     // the operator handing out a box by hand — a firesale whose announcement we missed, or a
                     // gifter whose fourthwall name didn't match their twitch login. kind "wonder" is the wonder box.
                     const name = typeof jData.name === "string" ? jData.name.trim() : "";
                     const n = Math.trunc(Number(jData.count) || 1);
                     if (name && n)
-                        grantMysteryBox(curSession, name, name, n, "", jData.kind === "wonder" ? "wonder" : "mystery");
+                        grantMysteryBox(curSession, name, name, n, "", boxKindOf(jData.kind));
                     break;
                 }
                 case "giveRaygun": {
@@ -975,7 +1021,7 @@ export function startApi(){
                 case "testMysteryBox":
                     // spin the reel for real onto a named prize (or a fair draw), without spending anyone's box.
                     // the effect fires exactly as it would in front of chat — that's the point of a rehearsal.
-                    ws.send(JSON.stringify({ commandResult: testMysteryBox(curSession, typeof jData.prizeId === "string" ? jData.prizeId : "", jData.kind === "wonder" ? "wonder" : "mystery") }));
+                    ws.send(JSON.stringify({ commandResult: testMysteryBox(curSession, typeof jData.prizeId === "string" ? jData.prizeId : "", boxKindOf(jData.kind)) }));
                     break;
                 case "stopMysteryBox":
                     endMysteryBox(curSession);

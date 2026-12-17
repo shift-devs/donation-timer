@@ -730,6 +730,18 @@ const MysteryBox: React.FC = () => {
 	// its title colour (the yellow it always glowed). handed to the keyframes as css variables.
 	const pulseHex = /^#[0-9a-f]{6}$/i.test(String((state && state.pulseColor) || "")) ? String(state.pulseColor) : cfg.titleColor;
 	const isWonder = !!(state && state.kind === "wonder" && active);
+	// the michelin box (hell's slophouse's kitchen events) gets a kitchen look: michelin stars round the title, a
+	// red-and-white checked tablecloth rail above and below the reel, and tiles framed like plates
+	const isMichelin = !!(state && state.kind === "michelin" && active);
+	const rail: React.CSSProperties = {
+		width: STAGE_W - 60,
+		height: 14,
+		backgroundImage: `repeating-conic-gradient(${pulseHex} 0% 25%, #ffffff 0% 50%)`,
+		backgroundSize: "28px 28px",
+		borderTop: "2px solid #000",
+		borderBottom: "2px solid #000",
+		boxShadow: "0 0 10px rgba(0,0,0,0.7)",
+	};
 	const stage: React.CSSProperties = {
 		["--mb-pulse" as any]: `${pulseHex}f2`,
 		["--mb-pulse-soft" as any]: `${pulseHex}8c`,
@@ -764,8 +776,8 @@ const MysteryBox: React.FC = () => {
 					marginRight: GAP,
 					flex: "0 0 auto",
 					borderRadius: 18,
-					background: "rgba(0,0,0,0.55)",
-					border: `4px solid ${isWinner ? cfg.titleColor : "rgba(255,255,255,0.35)"}`,
+					background: isMichelin ? "radial-gradient(circle, rgba(255,255,255,0.22) 0 58%, rgba(0,0,0,0.6) 60%)" : "rgba(0,0,0,0.55)",
+					border: `4px solid ${isWinner ? (isMichelin ? pulseHex : cfg.titleColor) : "rgba(255,255,255,0.35)"}`,
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "center",
@@ -1535,17 +1547,22 @@ const MysteryBox: React.FC = () => {
 						// the wonder box's title pulses in its own colour the whole time it's up
 						animation: [
 							revealed ? "" : "mb-bob 1200ms ease-in-out infinite",
-							isWonder ? "mb-title-pulse 900ms ease-in-out infinite" : "",
+							isWonder || isMichelin ? "mb-title-pulse 900ms ease-in-out infinite" : "",
 						].filter((a) => a).join(", ") || undefined,
 					}}
 				>
 					{/* the wonder box spins here too, under its own name */}
-					{String(state.title || "MYSTERY BOX")}
+					{isMichelin ? <>
+						<span style={{ fontSize: 54, verticalAlign: "middle", marginRight: 18 }}>★★★</span>
+						{String(state.title || "MICHELIN BOX")}
+						<span style={{ fontSize: 54, verticalAlign: "middle", marginLeft: 18 }}>★★★</span>
+					</> : String(state.title || "MYSTERY BOX")}
 				</div>
 				<div style={{ color: cfg.nameColor, fontSize: 40, marginBottom: 18, textShadow: outline }}>
 					{state.opener}
 				</div>
 
+				{isMichelin && <div style={{ ...rail, marginBottom: 6 }} />}
 				{/* the reel. a fixed window with the strip sliding under it, and a marker over the middle:
 				    with padding either side the strip no longer ends on the winner, so the centre is where
 				    the result is and nothing else says so. */}
@@ -1600,6 +1617,7 @@ const MysteryBox: React.FC = () => {
 					</div>
 				</div>
 
+				{isMichelin && <div style={{ ...rail, marginTop: 6 }} />}
 				{/* the prize, once it's landed. the reel stays on screen underneath it — seeing what it stopped
 				    on is the whole payoff, so nothing covers it. */}
 				{/* sized to the words, and allowed to WRAP: the name and the line under it are whatever the

@@ -4,6 +4,8 @@ import { CHAT_CMD_MAX_TIME } from "../config";
 import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
 import { feedEvents, observeState } from "./slophouseFeed";
+import { noteGameOpen, michelinForGame, miSettings } from "../michelin";
+import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens } from "../mysterybox";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
 // boxes), and its "live timer link" hands that time over as it's earned instead of somebody copying a number off
@@ -212,6 +214,56 @@ export function receiveSlophouseEvent(session: TimerUserSession, input: any, app
 // http
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// michelin boxes (michelin.ts): the game reporting on a box it was handed, or handing a viewer a box
+// ---------------------------------------------------------------------------
+//
+//     POST /api/slophouse/michelin   (same key)
+//     {"id":"<a box's id from the timer read>","state":"taken"|"started"|"refund","why":"..."}
+//     {"grant":{"id":"<the game's own id for it>","login":"ann","name":"Ann","n":1,"why":"perfect plate"}}
+//
+// a grant is the game's own michelin box triggers (a perfect plate, the episode's MVP, !mib buy) putting the box in
+// the timer's wallet instead of the game's. retried with the same id until it lands, so each id counts once. 409 =
+// the timer isn't running michelin boxes (switched off on its tab): the game keeps the box itself.
+
+const LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
+
+export function receiveSlophouseMichelin(session: TimerUserSession, input: any): SlophouseResult {
+    const e = input && typeof input === "object" ? input : {};
+    if (e.grant && typeof e.grant === "object"){
+        const g = e.grant;
+        const mi = miSettings(session);
+        if (!mi.enabled)
+            return { status: 409, body: { ok: false, managed: false, error: "Michelin boxes are switched off on the timer: keep the box in the game" } };
+        const id = cleanText(g.id);
+        const login = String(g.login || "").trim().replace(/^@/, "");
+        const n = Number(g.n === undefined ? 1 : g.n);
+        if (!id || id.length > 64)
+            return { status: 400, body: { ok: false, error: "a box grant needs an id" } };
+        if (!LOGIN.test(login))
+            return { status: 400, body: { ok: false, error: "a box grant needs the viewer's twitch login" } };
+        if (!Number.isInteger(n) || n < 1 || n > 10)
+            return { status: 400, body: { ok: false, error: "a box grant is 1 to 10 boxes" } };
+        const cfg = cfgOf(session);
+        const key = `mib-grant:${id}`;
+        if (cfg.seen.includes(key))
+            return { status: 200, body: { ok: true, duplicate: true, id } };
+        cfg.seen.push(key);
+        if (cfg.seen.length > MAX_SEEN)
+            cfg.seen.splice(0, cfg.seen.length - MAX_SEEN);
+        const name = cleanText(g.name).slice(0, 25) || login;
+        const why = cleanText(g.why).slice(0, 60) || "earned in Hell's Slophouse";
+        const held = grantMysteryBox(session, login, name, n, why, "michelin");
+        return { status: 200, body: { ok: true, id, held, command: mi.command } };
+    }
+    const id = cleanText(e.id);
+    if (!id)
+        return { status: 400, body: { ok: false, error: "say which box (id) and what happened to it (state)" } };
+    const r = settleMichelinOpen(session, id, String(e.state || ""), cleanText(e.why));
+    return { status: r.ok ? 200 : 400, body: { ...r, id } };
+}
+
+export const SLOPHOUSE_MICHELIN_PATH = "/api/slophouse/michelin";
 export const SLOPHOUSE_PATH = "/api/slophouse/time";
 export const SLOPHOUSE_TIMER_PATH = "/api/slophouse/timer";
 
@@ -259,7 +311,29 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
             // the clock, and what the timer has been doing lately (slophouseFeed.ts) for the game to react to. the
             // game keeps its own list of the ids it has seen; this just hands over the last hundred.
             observeState(s);
-            return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s), events: feedEvents(s.userId) } });
+            // the game says whether its kitchen is open (twitch plays), which is what switches michelin boxes on
+            // and mystery boxes off (michelin.ts). a game too old to say leaves it as it was.
+            if (noteGameOpen(s, u.searchParams.get("open"), u.searchParams.get("v"))){
+                pushMysteryBox(s);
+                emitSync(s.userId);
+            }
+            expireMichelinOpens(s);
+            return reply(res, { status: 200, body: { ok: true, timer: slophouseClock(s), events: feedEvents(s.userId), michelin: michelinForGame(s) } });
+        }
+        if (u.pathname === SLOPHOUSE_MICHELIN_PATH){
+            if (req.method !== "POST")
+                return reply(res, { status: 405, body: { ok: false, error: "use POST" } });
+            const s = sessionForKey(sessions, bearer(req, u.searchParams));
+            if (!s || s.loggedOut)
+                return reply(res, { status: 401, body: { ok: false, error: "unknown key" } });
+            let input: any = {};
+            try {
+                const text = await readBody(req);
+                input = text.trim() ? JSON.parse(text) : {};
+            } catch {
+                return reply(res, { status: 400, body: { ok: false, error: "the body isn't JSON" } });
+            }
+            return reply(res, receiveSlophouseMichelin(s, input));
         }
         if (u.pathname !== SLOPHOUSE_PATH)
             return reply(res, { status: 404, body: { ok: false, error: "not found" } });

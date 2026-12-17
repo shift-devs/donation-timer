@@ -94,7 +94,7 @@ export function normalizeRaffle(raw: any): any {
         winners: numIn(r.winners, 1, MAX_WINNERS, d.winners),
         giveBoxes: r.giveBoxes === undefined ? d.giveBoxes : !!r.giveBoxes,
         boxesPerWinner: numIn(r.boxesPerWinner, 1, MAX_BOXES, d.boxesPerWinner),
-        boxKind: r.boxKind === "wonder" ? "wonder" : "mystery",
+        boxKind: r.boxKind === "wonder" || r.boxKind === "michelin" ? r.boxKind : "mystery",
         announceInChat: r.announceInChat === undefined ? d.announceInChat : !!r.announceInChat,
         music: str(r.music, 200, d.music),
         volume: vol(r.volume, d.volume),
@@ -269,7 +269,7 @@ export function normalizeRaffleOverrides(raw: any): RaffleOverrides {
     if (typeof r.giveBoxes === "boolean") out.giveBoxes = r.giveBoxes;
     const boxes = num(r.boxesPerWinner, 1, MAX_BOXES);
     if (boxes !== undefined) out.boxesPerWinner = boxes;
-    if (r.boxKind === "mystery" || r.boxKind === "wonder") out.boxKind = r.boxKind;
+    if (r.boxKind === "mystery" || r.boxKind === "wonder" || r.boxKind === "michelin") out.boxKind = r.boxKind;
     return out;
 }
 
@@ -290,7 +290,7 @@ export function startRaffle(session: TimerUserSession, overrides: RaffleOverride
     f.seq = (f.seq || 0) + 1;
     if (!f.runs.length)
         f.nonce = (f.nonce || 0) + 1;
-    const boxKind: BoxKind = cfg.boxKind === "wonder" ? "wonder" : "mystery";
+    const boxKind: BoxKind = cfg.boxKind === "wonder" || cfg.boxKind === "michelin" ? cfg.boxKind : "mystery";
     const mb = boxSettings(session, boxKind);
     const run = {
         id: `raffle${f.seq}`,

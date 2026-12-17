@@ -85,6 +85,35 @@ a check (every minute, or **check again**) finds it working, so the prize is nev
 The prize itself (when it runs, for how long, which lines) is unchanged. The timer machine has to be able to reach the
 voice PC on port 7861 (or use Local Voices' internet link from its dashboard instead).
 
+## Michelin boxes (Hell's Slophouse's Twitch Plays)
+
+A third box next to the mystery box and the wonder box (Settings → **Michelin Box**). It spins on the same
+**/mysterybox** source with the same reel, in a kitchen look (Michelin stars, a checked rail, plate tiles), and has its
+own wallet and its own chat command, `!mib` (`!mib open`, and `!mib` or `!mib count` for what you hold; mods get give / take / stop / test, and the
+Terminal takes `mib …`). Its items are Hell's Slophouse's kitchen events: Nyquil Gordon, Cursed Recipe, Nice Gordon,
+Buzz Lightyear: Wired, Ray Gun, Extra Time, Laxative Round and Surprise Delivery. Each has a rarity, a switch, a length
+(for Extra Time, how much time it adds), a name, a line under the name, art and a sound, all on the tab.
+
+- **Which boxes are on.** While the game says its kitchen is open (the stream is in Twitch Plays), Michelin boxes are on and
+  mystery and wonder boxes are off. The rest of the time it's the other way round. The game says so on every read of
+  the timer (every few seconds, game 0.8.5 and newer). A game that stops reading counts as closed after 90 seconds, so
+  the timer always falls back to ordinary mystery boxes. The tab can also force it **On** or **Off**. Boxes people hold
+  are never touched: they keep being earned and banked and wait for their half of the stream.
+- **What a box does.** The item it lands on goes to the game, which runs that event with the viewer who opened it. If the
+  kitchen can't run it (busy for 8 minutes, nobody who can give birth), or the game never picks it up (3 minutes), the
+  box goes back to the opener's wallet and the bot says so. One box goes to the kitchen at a time.
+- **What earns one.** The game's own box rewards (a perfect plate, the episode MVP, the break's top helper, `!mib buy` with
+  game credit) put a box in the viewer's wallet here. Raffles, drops, box games and timed events can pay Michelin boxes:
+  pick it as their box kind. **Gifted subs** earn Michelin boxes during Twitch Plays and *no box* the rest of the time.
+  This replaces the mystery box's gifted-sub boxes; the subs per box and the batch/cumulative mode stay on the Mystery Box
+  tab. Switch it off on the Michelin Box tab and gifted subs earn mystery boxes as before.
+- The switch **Michelin boxes on** turns the whole feature off: nothing switches over, and `!mib` is left to the game.
+
+The game's side: `GET /api/slophouse/timer?open=1|0&v=<version>` (the read it already makes) reports the kitchen and gets
+`michelin: {managed, live, command, opens: [...]}` back. `POST /api/slophouse/michelin` with the same key and
+`{"id","state":"taken"|"started"|"refund","why"}` reports on a box, or `{"grant":{"id","login","name","n","why"}}` puts boxes
+in a viewer's wallet (each grant id counts once; 409 means Michelin boxes are off here and the game keeps the box).
+
 ## Hell's Slophouse (game time, added automatically)
 
 The game works out the subathon time chat earns (tips, mystery boxes) and sends it here as it's earned, so

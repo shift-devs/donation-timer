@@ -40,7 +40,7 @@ import { copyText } from "../../copy";
 import MaskedUrl from "../../MaskedUrl";
 import NumberField from "../../NumberField";
 import { BASE_URL } from "../../Consts";
-import { canonMysteryBox, countdown, MIN_SPIN_TILES, MAX_SPIN_TILES } from "../../mysterybox";
+import { canonMysteryBox, canonMichelinBox, countdown, MIN_SPIN_TILES, MAX_SPIN_TILES } from "../../mysterybox";
 import { SOUND_OPTIONS } from "./EffectFields";
 import PrizeList from "./PrizeList";
 import { useSyncedDraft } from "./useSyncedDraft";
@@ -57,6 +57,8 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 	const send = useCallback((next: any) => setMysteryBoxSettings(ws, next), [ws]);
 	const { draft, patch } = useSyncedDraft(settings.mysteryBoxSettings, canonMysteryBox, send);
 	const onTest = useCallback((id: string) => testMysteryBox(ws, id, "mystery"), [ws]);
+	// the michelin box's gift switch takes gifted subs over (they earn michelin boxes in twitch plays, nothing else)
+	const miGifts = (() => { const m = canonMichelinBox(settings.michelinBoxSettings); return m.enabled && m.giftSubs; })();
 	const [giveName, setGiveName] = useState("");
 	const [giveCount, setGiveCount] = useState(1);
 	const [mergeFrom, setMergeFrom] = useState("");
@@ -725,12 +727,18 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 					reward above.
 				</Text>
 				<Box borderWidth="1px" borderRadius="md" p={3}>
-					<HStack spacing={2} mb={draft.giftSubsEnabled ? 2 : 0}>
-						<Switch isChecked={draft.giftSubsEnabled} onChange={(e) => patch({ giftSubsEnabled: e.target.checked })} />
+					{miGifts && (
+						<Text fontSize="sm" color="orange.300" mb={2}>
+							Gifted subs earn <b>Michelin boxes</b> during Twitch Plays and no box the rest of the time (Michelin Box
+							tab), so the switch below does nothing for now. The count per box and the mode here still apply.
+						</Text>
+					)}
+					<HStack spacing={2} mb={draft.giftSubsEnabled || miGifts ? 2 : 0}>
+						<Switch isChecked={draft.giftSubsEnabled} isDisabled={miGifts} onChange={(e) => patch({ giftSubsEnabled: e.target.checked })} />
 						<Text fontSize="sm" fontWeight="bold">Gifted subs</Text>
-						{!draft.giftSubsEnabled && <Badge>OFF</Badge>}
+						{!draft.giftSubsEnabled && !miGifts && <Badge>OFF</Badge>}
 					</HStack>
-					{draft.giftSubsEnabled && (<>
+					{(draft.giftSubsEnabled || miGifts) && (<>
 						<HStack spacing={2} wrap="wrap" mb={2}>
 							<Text fontSize="sm" color="muted">One box per</Text>
 							<NumberField width="80px" min={1} max={1000} value={draft.giftSubsPerBox} onCommit={(n) => patch({ giftSubsPerBox: n }, "gift")} />

@@ -20,9 +20,10 @@ export const PRIZE_IMAGE_OPTIONS = PRIZE_IMAGES.map((f) => <option key={f} value
 
 // which wallet a game that pays boxes pays into
 const BoxKindSelect: React.FC<{ prize: any; patchEffect: (id: string, p: any, key?: string) => void }> = ({ prize, patchEffect }) => (
-	<Select size="sm" maxW="160px" value={prize.effect.boxKind === "wonder" ? "wonder" : "mystery"} onChange={(e) => patchEffect(prize.id, { boxKind: e.target.value })}>
+	<Select size="sm" maxW="160px" value={prize.effect.boxKind === "wonder" || prize.effect.boxKind === "michelin" ? prize.effect.boxKind : "mystery"} onChange={(e) => patchEffect(prize.id, { boxKind: e.target.value })}>
 		<option value="mystery">mystery boxes</option>
 		<option value="wonder">wonder boxes</option>
+		<option value="michelin">Michelin boxes</option>
 	</Select>
 );
 
@@ -400,7 +401,7 @@ const EffectFields: React.FC<{ prize: any; patchEffect: (id: string, p: any, key
 						value={prize.effect.shotBoxes}
 						onCommit={(n) => patchEffect(prize.id, { shotBoxes: n }, `sb${prize.id}`)}
 					/>
-					<Text fontSize="sm" color="subtle">{prize.effect.boxKind === "wonder" ? "wonder" : "mystery"} boxes (0 = nothing)</Text>
+					<Text fontSize="sm" color="subtle">{prize.effect.boxKind === "wonder" ? "wonder" : prize.effect.boxKind === "michelin" ? "Michelin" : "mystery"} boxes (0 = nothing)</Text>
 				</HStack>
 			</>)}
 			{spec.needs.includes("loopSound") && (

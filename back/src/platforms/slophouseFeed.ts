@@ -136,6 +136,8 @@ export function observeBox(session: TimerUserSession, view: any){
     st.boxNonce = view.nonce;
     if (session.mysterybox && session.mysterybox.isTest) // the dashboard's rehearsal isn't something that happened
         return;
+    if (view.kind === "michelin") // a michelin box reaches the game as the event itself (michelin.ts), not as news
+        return;
     st.opener = String(view.opener || "");
     st.openerAt = Date.now();
     pushFeedEvent(session.userId, {

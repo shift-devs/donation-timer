@@ -295,7 +295,7 @@ function canonEventRaffle(raw: any) {
 		winners: inRange(r.winners, 1, 20),
 		giveBoxes: typeof r.giveBoxes === "boolean" ? r.giveBoxes : null,
 		boxesPerWinner: inRange(r.boxesPerWinner, 1, 99),
-		boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" ? r.boxKind : null,
+		boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" || r.boxKind === "michelin" ? r.boxKind : null,
 	};
 }
 
@@ -314,7 +314,7 @@ const raffleToCanon = (r: any) => canonEventRaffle({
 	...r,
 	delaySec: parseDelaySec(r.delaySec),
 	giveBoxes: r.giveBoxes === "yes" ? true : r.giveBoxes === "no" ? false : null,
-	boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" ? r.boxKind : null,
+	boxKind: r.boxKind === "mystery" || r.boxKind === "wonder" || r.boxKind === "michelin" ? r.boxKind : null,
 });
 
 // this event's raffle as the equivalent terminal command, blanks left out so they fall back the same way
@@ -926,6 +926,7 @@ const Events: React.FC<{ ws: any; settings: any; products: any[] | null }> = ({ 
 									<option value="tab">kind as on the Raffle tab</option>
 									<option value="mystery">mystery boxes</option>
 									<option value="wonder">wonder boxes</option>
+									<option value="michelin">Michelin boxes</option>
 								</Select>
 							</>)}
 						</HStack>

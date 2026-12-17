@@ -30,6 +30,7 @@ import { testTimerEvent } from "./scheduler";
 import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
 import { makeEquation } from "./algebra";
+import { miSettings, michelinLive, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
 import { DEFAULT_QUICK_REVIVE, normalizeQuickRevive, isReviving, startQuickRevive, endQuickRevive, startChallenge, sayTime, randomChatter, setBoxPayer, shotLanded } from "./quickRevive";
 
 const MAX_NAME = 25;          // twitch's own username ceiling
@@ -74,7 +75,7 @@ const REEL_PAD = 3;
 export const EFFECT_KINDS = ["none", "addTime", "removeTime", "pauseTimer", "timebomb", "timeBoost", "nuke", "emp", "emoteOnly", "subOnly", "raygun", "thundergun", "fuckyougun", "firstaid", "extraBoxes", "chant", "infection", "jukebox", "schizo", "playEvent", "textBox", "command", "doubleTime", "rollcall", "shield", "potato", "cup", "vote", "voteup", "weenie", "shell", "algebra", "wonderBoxes", "icestaff", "beatemup", "bff", "monkeybomb", "giveaway"];
 const BOMB_REWARDS = ["time", "boxes"];
 // which wallet a game that pays boxes pays into
-const BOX_KINDS = ["mystery", "wonder"];
+const BOX_KINDS = ["mystery", "wonder", "michelin"];
 // how long a jukebox track may run before the server gives up waiting to hear it finished. the SOURCE says
 // when the clip ends (it's the only thing that knows), but a source that isn't open never will, and a
 // "now playing" that never clears would be a lie on the tab.
@@ -435,7 +436,7 @@ export function normalizeMysteryBox(raw: any): any {
 // mystery box's reel settings and colours, and the same one-at-a-time lock covers both: a wonder box can't
 // start over a mystery box and vice versa.
 
-export type BoxKind = "mystery" | "wonder";
+export type BoxKind = "mystery" | "wonder" | "michelin";
 
 export const DEFAULT_WONDERBOX = {
     enabled: true,
@@ -501,6 +502,8 @@ export function foldWonderPrizes(mbCfg: any, rawWb: any): any {
 // the one prize list, as one kind of box sees it: `weight` is that box's rarity. everything that draws, builds
 // a reel or shows odds reads the prizes through here, so the rest of the code doesn't care which box it is.
 export function boxPrizes(session: TimerUserSession, kind: BoxKind): any[] {
+    if (kind === "michelin")
+        return miSettings(session).prizes; // its own list: the kitchen's events (michelin.ts)
     const prizes = mbSettings(session).prizes;
     return kind === "wonder" ? prizes.map((p: any) => ({ ...p, weight: p.wonderWeight })) : prizes;
 }
@@ -512,11 +515,16 @@ export function wbSettings(session: TimerUserSession): any {
 // the settings of one kind of box. both carry enabled / allowOpening / command / activeProfile / music /
 // volume, which is all the spinning and the chat half need. the prizes come from boxPrizes.
 export function boxSettings(session: TimerUserSession, kind: BoxKind): any {
-    return kind === "wonder" ? wbSettings(session) : mbSettings(session);
+    return kind === "wonder" ? wbSettings(session) : kind === "michelin" ? miSettings(session) : mbSettings(session);
 }
 
 export function boxWord(kind: BoxKind): string {
-    return kind === "wonder" ? "wonder box" : "mystery box";
+    return kind === "wonder" ? "wonder box" : kind === "michelin" ? "Michelin box" : "mystery box";
+}
+
+// how the terminal tags a box's lines
+export function boxTag(kind: BoxKind): string {
+    return kind === "wonder" ? "WONDERBOX" : kind === "michelin" ? "MICHELINBOX" : "MYSTERYBOX";
 }
 
 function boxesWord(kind: BoxKind, n: number): string {
@@ -611,8 +619,12 @@ export function wbBoxes(session: TimerUserSession): Ledger {
     return session.wonderBoxes || (session.wonderBoxes = {});
 }
 
+export function miBoxes(session: TimerUserSession): Ledger {
+    return session.michelinBoxes || (session.michelinBoxes = {});
+}
+
 export function boxLedger(session: TimerUserSession, kind: BoxKind): Ledger {
-    return kind === "wonder" ? wbBoxes(session) : mbBoxes(session);
+    return kind === "wonder" ? wbBoxes(session) : kind === "michelin" ? miBoxes(session) : mbBoxes(session);
 }
 
 export function boxCount(session: TimerUserSession, login: any, kind: BoxKind = "mystery"): number {
@@ -657,7 +669,7 @@ export function grantMysteryBox(session: TimerUserSession, login: any, displayNa
     if (n > 0)
         markReminded(session.userId, ledgerKey(login));
     if (why && n > 0)
-        emitTerminal(session.userId, `${kind === "wonder" ? "WONDERBOX" : "MYSTERYBOX"} — ${str(displayName, MAX_NAME) || ledgerKey(login)} earned ${n === 1 ? `a ${boxWord(kind)}` : `${n} ${boxesWord(kind, n)}`} (${why}); they hold ${next}.`, true);
+        emitTerminal(session.userId, `${boxTag(kind)} — ${str(displayName, MAX_NAME) || ledgerKey(login)} earned ${n === 1 ? `a ${boxWord(kind)}` : `${n} ${boxesWord(kind, n)}`} (${why}); they hold ${next}.`, true);
     emitSync(session.userId); // the tab lists the ledger, so it has to see this promptly
     return next;
 }
@@ -756,7 +768,14 @@ export function mbGiftProgress(session: TimerUserSession): Ledger {
 
 export function creditGiftedSubs(session: TimerUserSession, event: TimerEvent){
     const cfg = mbSettings(session);
-    if (!cfg.enabled || !cfg.giftSubsEnabled || event.manual || !event.gifted || event.anonymous)
+    // with the michelin box's gift switch on, gifted subs earn MICHELIN boxes while the kitchen is open and nothing
+    // the rest of the time: they stop earning mystery boxes altogether. the count per box and the mode are still
+    // the mystery box's settings.
+    const mi = miSettings(session);
+    const kind: BoxKind = mi.enabled && mi.giftSubs ? "michelin" : "mystery";
+    if (kind === "michelin" ? !michelinLive(session) : !cfg.enabled || !cfg.giftSubsEnabled)
+        return;
+    if (event.manual || !event.gifted || event.anonymous)
         return;
     const gifter = String(event.gifter || "").trim();
     if (!gifter)
@@ -767,7 +786,7 @@ export function creditGiftedSubs(session: TimerUserSession, event: TimerEvent){
     if (cfg.giftSubsMode !== "cumulative"){
         const boxes = Math.floor(subs / per);
         if (boxes > 0)
-            grantMysteryBox(session, gifter, gifter, boxes, gave);
+            grantMysteryBox(session, gifter, gifter, boxes, gave, kind);
         return;
     }
     const progress = mbGiftProgress(session);
@@ -776,7 +795,7 @@ export function creditGiftedSubs(session: TimerUserSession, event: TimerEvent){
     // set the tally to the leftover: grant the difference, since ledgerGrant only adds
     ledgerGrant(progress, gifter, gifter, (total % per) - ledgerCount(progress, gifter));
     if (boxes > 0)
-        grantMysteryBox(session, gifter, gifter, boxes, `${gave}, ${total} toward boxes of ${per}`);
+        grantMysteryBox(session, gifter, gifter, boxes, `${gave}, ${total} toward boxes of ${per}`, kind);
     else
         emitSync(session.userId); // the tab shows the tally
 }
@@ -1051,8 +1070,9 @@ export function isOpening(session: TimerUserSession): boolean {
 export function mysteryBoxView(session: TimerUserSession): any {
     const cfg = mbSettings(session);
     const mb = getMysteryBox(session);
-    const kind: BoxKind = mb.kind === "wonder" ? "wonder" : "mystery";
+    const kind: BoxKind = mb.kind === "wonder" || mb.kind === "michelin" ? mb.kind : "mystery";
     const kcfg = boxSettings(session, kind);
+    const mi = miSettings(session);
     const prize = mb.prizeId ? findPrize(session, mb.prizeId, kind) : null;
     const art = (p: any) => ({ id: p.id, name: p.name, image: p.image });
     return {
@@ -1081,29 +1101,35 @@ export function mysteryBoxView(session: TimerUserSession): any {
         // while a box is open it's that kind's prizes (the reel's ids are theirs); idle, both lists, so the
         // art is preloaded whichever kind opens next
         // (one list serves both boxes, so it's the same art either way)
-        prizes: cfg.prizes.map(art),
+        // the michelin box has its own list (the kitchen's events): while one spins it's that list, idle both,
+        // so the art is preloaded whichever box opens next
+        prizes: mb.phase !== "idle" && kind === "michelin" ? mi.prizes.map(art)
+            : mb.phase !== "idle" ? cfg.prizes.map(art) : cfg.prizes.map(art).concat(mi.enabled ? mi.prizes.map(art) : []),
         kind,
-        title: kind === "wonder" ? "WONDER BOX" : "MYSTERY BOX",
+        title: kind === "wonder" ? "WONDER BOX" : kind === "michelin" ? "MICHELIN BOX" : "MYSTERY BOX",
         // why "!mb open" is being turned away, if it is — the dashboard shows it so the operator isn't left
         // wondering why chat is complaining
         blocked: openBlockedBy(session, "mystery"),
         // the wonder box's own answer — the same, except an EMP doesn't stop it
         blockedWonder: openBlockedBy(session, "wonder"),
+        // and the michelin box's, which is on while hell's slophouse's kitchen is open and the others aren't
+        blockedMichelin: mi.enabled ? openBlockedBy(session, "michelin") : "",
+        michelinLive: michelinLive(session),
         // the jukebox track playing in the background, if one is — the source plays it, the tab names it
         jukebox: session.jukebox || null,
         // the schizo prize, while chat is being read aloud — the source speaks, the tab shows how long is left
         schizo: session.schizo || null,
         command: kcfg.command,
         // a wonder box with no music of its own spins to the mystery box's
-        music: kind === "wonder" && kcfg.music ? kcfg.music : cfg.music,
-        volume: kind === "wonder" && kcfg.music ? kcfg.volume : cfg.volume,
+        music: kind !== "mystery" && kcfg.music ? kcfg.music : cfg.music,
+        volume: kind !== "mystery" && kcfg.music ? kcfg.volume : cfg.volume,
         spinSec: cfg.spinSec,
         spinTiles: cfg.spinTiles,
         revealHoldSec: cfg.revealHoldSec,
         bgColor: cfg.bgColor,
         // a wonder box spins in its own colours; the mystery box pulses in its title colour, as it always has
-        titleColor: kind === "wonder" ? kcfg.titleColor : cfg.titleColor,
-        pulseColor: kind === "wonder" ? kcfg.pulseColor : cfg.titleColor,
+        titleColor: kind !== "mystery" ? kcfg.titleColor : cfg.titleColor,
+        pulseColor: kind !== "mystery" ? kcfg.pulseColor : cfg.titleColor,
         nameColor: cfg.nameColor,
     };
 }
@@ -1256,8 +1282,19 @@ function buildReel(session: TimerUserSession, winnerId: string, kind: BoxKind = 
 // a firesale counts too: that overlay owns the screen and the music while it runs.
 // the reason is written to be said out loud in chat, so it names the prize rather than the mechanism.
 export function openBlockedBy(session: TimerUserSession, kind: BoxKind = "mystery"): string {
+    // whose half of the stream it is: michelin boxes while hell's slophouse's kitchen is open (twitch plays),
+    // mystery and wonder boxes the rest of the time (michelin.ts). checked first: it's the reason that lasts.
+    const mi = miSettings(session);
+    if (kind === "michelin"){
+        if (!michelinLive(session))
+            return mi.mode === "off" ? "Michelin boxes are switched off" : "Michelin boxes only open while the kitchen is open (Twitch Plays)";
+    } else if (michelinLive(session))
+        return `${boxWord(kind)}es are off while the kitchen is open — it's Michelin boxes (!${mi.command} open) until Twitch Plays ends`;
     if (isOpening(session))
         return "a box is already being opened";
+    // one michelin box in the kitchen at a time: the next waits until the game has started the last one
+    if (kind === "michelin" && waitingForKitchen(session))
+        return "the last Michelin box hasn't reached the kitchen yet";
     if (isReviving(session)){
         const qr = session.quickRevive;
         return qr && qr.spec && qr.spec.dropName ? "a drop is up"
@@ -1311,7 +1348,7 @@ export function openMysteryBox(session: TimerUserSession, login: any, displayNam
         return { ok: false, message: `@${who} you can't open a box right now — ${blocked}.` };
     const prize = drawPrize(session, kind);
     if (!prize){
-        emitTerminal(session.userId, `${kind === "wonder" ? "WONDERBOX" : "MYSTERYBOX"} — ${who} tried to open a ${boxWord(kind)}, but no prize is set up to be won. Their box was not spent.`);
+        emitTerminal(session.userId, `${boxTag(kind)} — ${who} tried to open a ${boxWord(kind)}, but no prize is set up to be won. Their box was not spent.`);
         return { ok: false, message: "" };
     }
 
@@ -1331,7 +1368,7 @@ export function openMysteryBox(session: TimerUserSession, login: any, displayNam
     mb.startedAt = Date.now();
     mb.endsAt = Date.now() + cfg.spinSec * 1000;
     mb.wonAt = 0;
-    emitTerminal(session.userId, `${kind === "wonder" ? "WONDERBOX" : "MYSTERYBOX"} — ${who} is opening a ${boxWord(kind)} (${boxCount(session, key, kind)} left)…`, true);
+    emitTerminal(session.userId, `${boxTag(kind)} — ${who} is opening a ${boxWord(kind)} (${boxCount(session, key, kind)} left)…`, true);
     pushMysteryBox(session);
 
     const t = slots(session.userId);
@@ -1356,9 +1393,9 @@ function landMysteryBox(session: TimerUserSession){
         return;
     mb.phase = "reveal";
     mb.wonAt = Date.now();
-    const kind: BoxKind = mb.kind === "wonder" ? "wonder" : "mystery";
+    const kind: BoxKind = mb.kind === "wonder" || mb.kind === "michelin" ? mb.kind : "mystery";
     const prize = findPrize(session, mb.prizeId, kind);
-    emitTerminal(session.userId, `MYSTERYBOX — ${mb.openerName || mb.opener} won ${prize ? (prize.name || prize.id) : "nothing"}!`, true);
+    emitTerminal(session.userId, `${boxTag(kind)} — ${mb.openerName || mb.opener} won ${prize ? (prize.name || prize.id) : "nothing"}!`, true);
     pushMysteryBox(session);
     // tell chat what landed. the reel only says it to whoever is watching the stream at that second, and
     // half the fun of a rare prize is the people who missed it seeing that somebody got it.
@@ -1368,8 +1405,17 @@ function landMysteryBox(session: TimerUserSession){
     // highlighted banner twitch draws for /announce, and in a busy chat a plain line is gone in a second.
     if (prize && !mb.isTest)
         chatAnnounce(session, `@${mb.openerName || mb.opener} opened a ${boxWord(kind)} and got ${prize.name || "???"}!`, "purple");
+    // a michelin box's prize is one of the kitchen's events: it goes to the game to run with the opener
+    // (michelin.ts). a rehearsal doesn't — the game desk can start any event itself.
+    if (prize && kind === "michelin"){
+        if (!mb.isTest){
+            const open = addMichelinOpen(session, { item: prize.id, title: prize.name || prize.id, login: mb.opener, by: mb.openerName || mb.opener, seconds: prize.seconds });
+            emitTerminal(session.userId, `MICHELINBOX — ${open.title} is on its way to the kitchen for ${open.by}.`, true);
+            emitSync(session.userId);
+        }
+    }
     // the effect comes after the push, so the overlay is already showing the prize when the timer jumps
-    if (prize){
+    else if (prize){
         try {
             applyEffect(session, prize);
         } catch (err) {
@@ -1385,6 +1431,56 @@ function landMysteryBox(session: TimerUserSession){
             reportError(session.userId, "clearing a finished mystery box", err);
         }
     }, cfg.revealHoldSec * 1000);
+}
+
+// ---------------------------------------------------------------------------
+// michelin boxes and the kitchen (see michelin.ts)
+// ---------------------------------------------------------------------------
+
+// give a michelin box back to its opener: the kitchen couldn't run it
+function refundMichelin(session: TimerUserSession, o: MichelinOpen, why: string){
+    const cmd = miSettings(session).command;
+    const held = grantMysteryBox(session, o.login, o.by, 1, "", "michelin");
+    emitTerminal(session.userId, `MICHELINBOX — ${o.by}'s ${o.title} didn't run in the kitchen (${why}). Their box is back; they hold ${held}.`);
+    chatSay(session, `@${o.by} your Michelin box (${o.title}) couldn't run in the kitchen, so you have it back — !${cmd} open to try again.`);
+}
+
+// the game says what happened to a box it was handed: "taken" (it has it, waiting for the kitchen to be free),
+// "started" (it ran: done), or "refund" (it can't: the box goes back). an id it doesn't know is answered ok, so a
+// game repeating itself after a lost reply isn't an error.
+export function settleMichelinOpen(session: TimerUserSession, id: string, state: string, why = "", now = Date.now()): { ok: boolean, found: boolean, error?: string } {
+    const list = michelinPending(session);
+    const i = list.findIndex((o) => o.id === id);
+    if (!["taken", "started", "refund"].includes(state))
+        return { ok: false, found: i >= 0, error: "state is taken, started or refund" };
+    if (i < 0)
+        return { ok: true, found: false };
+    const o = list[i];
+    if (state === "taken"){
+        o.taken = o.taken || now;
+    } else {
+        list.splice(i, 1);
+        if (state === "refund")
+            refundMichelin(session, o, String(why || "the kitchen said no").slice(0, 120));
+        else
+            emitTerminal(session.userId, `MICHELINBOX — ${o.title} started in the kitchen for ${o.by}.`, true);
+    }
+    emitSync(session.userId);
+    pushMysteryBox(session); // the next box can be opened once the last one started
+    return { ok: true, found: true };
+}
+
+// boxes the game never picked up (it's gone) or never finished with: refunded, so nobody loses one
+export function expireMichelinOpens(session: TimerUserSession, now = Date.now()){
+    const list = michelinPending(session);
+    const stale = list.filter((o) => o.taken ? now - o.taken >= TAKEN_REFUND_MS : now - o.at >= UNTAKEN_REFUND_MS);
+    if (!stale.length)
+        return;
+    session.michelinPending = list.filter((o) => !stale.includes(o));
+    for (const o of stale)
+        refundMichelin(session, o, o.taken ? "the game never said it ran" : "the game didn't pick it up");
+    emitSync(session.userId);
+    pushMysteryBox(session);
 }
 
 // when the last real box (either kind) went back to idle, for the cooldown between chat's openings. in
@@ -1742,7 +1838,7 @@ export interface EffectFor {
 
 // which wallet a box-paying game pays into
 function effectBoxKind(e: any): BoxKind {
-    return e && e.boxKind === "wonder" ? "wonder" : "mystery";
+    return e && (e.boxKind === "wonder" || e.boxKind === "michelin") ? e.boxKind : "mystery";
 }
 
 // a game's winner being paid its boxes, and told how to spend them
@@ -2618,6 +2714,8 @@ function restorableText(session: TimerUserSession, box: any): string {
 export function describeEffect(effect: any): string {
     const e = effect || {};
     const mins = (s: number) => s >= 60 && s % 60 === 0 ? `${s / 60}m` : `${s}s`;
+    if (e.kind === "michelin")
+        return "a kitchen event in Hell's Slophouse (a test spin doesn't send it to the game)";
     if (e.kind === "addTime")
         return e.seconds > 0 ? `adds ${mins(e.seconds)}` : "adds nothing (set the seconds)";
     if (e.kind === "removeTime")
@@ -2768,9 +2866,9 @@ export function describeEffect(effect: any): string {
 // chat (blank from the terminal); the actions that name somebody else are gated on `isMod` by the caller.
 export function runMysteryBoxCommand(session: TimerUserSession, cmd: { action: string, name: string, count: number, kind?: BoxKind },
     self?: { login: string, displayName: string }): { ok: boolean, message: string } {
-    const kind: BoxKind = cmd.kind === "wonder" ? "wonder" : "mystery";
+    const kind: BoxKind = cmd.kind === "wonder" || cmd.kind === "michelin" ? cmd.kind : "mystery";
     const cfg = boxSettings(session, kind);
-    const head = kind === "wonder" ? "wb" : "mb";
+    const head = kind === "wonder" ? "wb" : kind === "michelin" ? "mib" : "mb";
     const target = cmd.name || (self ? self.login : "");
     const targetName = cmd.name || (self ? self.displayName : "");
 
@@ -3191,11 +3289,16 @@ export function remindUnopened(session: TimerUserSession, login: string, display
         return;
     // boxes chat is being held off from opening aren't worth a nudge yet; a double is spent by contributing,
     // which nothing holds back
+    // during twitch plays only michelin boxes can be opened, so those are the ones worth a nudge (and the others
+    // the rest of the time)
     const wcfg = wbSettings(session);
-    const n = cfg.allowOpening ? boxCount(session, key) : 0;
-    const w = wcfg.enabled && wcfg.allowOpening ? boxCount(session, key, "wonder") : 0;
+    const mi = miSettings(session);
+    const kitchen = michelinLive(session);
+    const n = cfg.allowOpening && !kitchen ? boxCount(session, key) : 0;
+    const w = wcfg.enabled && wcfg.allowOpening && !kitchen ? boxCount(session, key, "wonder") : 0;
+    const m = kitchen && mi.allowOpening ? boxCount(session, key, "michelin") : 0;
     const doubles = ledgerCount(mbDoubleTime(session), key);
-    if (n < 1 && w < 1 && doubles < 1)
+    if (n < 1 && w < 1 && m < 1 && doubles < 1)
         return;
     const mine = remindedAt[session.userId] || (remindedAt[session.userId] = {});
     const now = Date.now();
@@ -3209,12 +3312,13 @@ export function remindUnopened(session: TimerUserSession, login: string, display
     mine[key] = now;
     const who = str(displayName, MAX_NAME) || key;
     const boxLine = n > 0 ? `you have ${n} unopened mystery box${n === 1 ? "" : "es"} — type !${cfg.command} open to open ${n === 1 ? "it" : "one"}!` : "";
+    const miLine = m > 0 ? `you have ${m} unopened Michelin box${m === 1 ? "" : "es"} — type !${mi.command} open to send ${m === 1 ? "it" : "one"} to the kitchen!` : "";
     const wbLine = w > 0 ? `${n > 0 ? "You also have" : "you have"} ${w} unopened wonder box${w === 1 ? "" : "es"} — type !${wcfg.command} open to open ${w === 1 ? "it" : "one"}!` : "";
     const dtName = doubleTimeName(cfg);
     const dtLine = doubles > 0
-        ? `${n > 0 || w > 0 ? "You also have" : "you have"} ${doubles > 1 ? `${doubles} ${dtName}` : dtName} ready — your next sub, cheer or donation is worth DOUBLE time!`
+        ? `${n > 0 || w > 0 || m > 0 ? "You also have" : "you have"} ${doubles > 1 ? `${doubles} ${dtName}` : dtName} ready — your next sub, cheer or donation is worth DOUBLE time!`
         : "";
-    chatSay(session, `@${who} ${[boxLine, wbLine, dtLine].filter((l) => l).join(" ")}`);
+    chatSay(session, `@${who} ${[boxLine, miLine, wbLine, dtLine].filter((l) => l).join(" ")}`);
 }
 
 // every twitch chat line gets offered here, the same way firesale does it. returns true if the line was
@@ -3235,13 +3339,20 @@ export function handleMysteryBoxChat(session: TimerUserSession, login: string, d
     const parts = body.slice(1).split(/\s+/);
     const head = parts[0].toLowerCase();
     // the mystery box's command wins if the two have been set the same
-    const kind: BoxKind | "" = head === mbSettings(session).command ? "mystery" : head === wbSettings(session).command ? "wonder" : "";
+    const mi = miSettings(session);
+    const kind: BoxKind | "" = head === mbSettings(session).command ? "mystery" : head === wbSettings(session).command ? "wonder"
+        : mi.enabled && head === mi.command ? "michelin" : "";
     if (!kind)
         return false;
+    // "!mib buy" is hell's slophouse's: a viewer spending their game credit on a box. the game hears it in chat
+    // itself and hands the box over to this wallet, so the bot says nothing.
+    if (kind === "michelin" && /^(buy|shop|credit|credits)$/i.test(parts[1] || ""))
+        return true;
     const cfg = boxSettings(session, kind);
     const word = boxWord(kind);
 
-    const action = (parts[1] || "").toLowerCase();
+    // a plain "!mib" is a count, not an open: in hell's slophouse it always showed what you hold, and people still type it
+    const action = (parts[1] || "").toLowerCase() || (kind === "michelin" ? "count" : "");
     const self = { login: String(login || ""), displayName: String(displayName || login || "") };
 
     if (action === "open" || action === ""){
