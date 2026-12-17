@@ -293,7 +293,7 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
 	{ id: "birth", name: "SURPRISE DELIVERY", weight: 1, seconds: 45, blurb: "Somebody is having a baby. Push!" },
 	{ id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
 	{ id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
-	{ id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and get benched." },
+	{ id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and your tips go to whoever started it." },
 	{ id: "raygun", name: "RAY GUN SHOTS", weight: 1, seconds: 0, blurb: "!raygun <name>", type: "weapon", charges: 3 },
 	{ id: "thundergun", name: "THUNDER GUN", weight: 1, seconds: 0, blurb: "!thundergun <name>", type: "weapon", charges: 1 },
 	{ id: "fuckyougun", name: "FUCK YOU GUN", weight: 1, seconds: 0, blurb: "!fuckyougun <name>", type: "weapon", charges: 1 },

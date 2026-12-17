@@ -37,7 +37,7 @@ export const MICHELIN_ITEMS: MichelinItem[] = [
     // the timer's own prizes, kitchen versions (SHiFT: "this is also how we get mystery box weapons usable on hells kitchen")
     { id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
     { id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
-    { id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and get benched." },
+    { id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and your tips go to whoever started it." },
     { id: "raygun", name: "RAY GUN SHOTS", weight: 1, seconds: 0, blurb: "!raygun <name>", type: "weapon", charges: 3 },
     { id: "thundergun", name: "THUNDER GUN", weight: 1, seconds: 0, blurb: "!thundergun <name>", type: "weapon", charges: 1 },
     { id: "fuckyougun", name: "FUCK YOU GUN", weight: 1, seconds: 0, blurb: "!fuckyougun <name>", type: "weapon", charges: 1 },
@@ -86,6 +86,8 @@ function str(v: any, max: number): string {
     return typeof v === "string" ? v.slice(0, max) : "";
 }
 
+const OLD_BLURBS = ["@ a cook to pass it. Hold it at the end and get benched."];
+
 // the item list is always the game's eight, in its order. what's stored only changes how each one is set up.
 export function normalizeMichelinPrizes(raw: any): any[] {
     const list = Array.isArray(raw) ? raw : [];
@@ -106,7 +108,8 @@ export function normalizeMichelinPrizes(raw: any): any[] {
             image: str(r.image, 300),
             sound: str(r.sound, 300),
             volume: Math.min(1, Math.max(0, Number.isFinite(Number(r.volume)) ? Number(r.volume) : 1)),
-            blurb: typeof r.blurb === "string" ? r.blurb.slice(0, 120) : item.blurb,
+            // a blurb saved while it was still the old default text follows the default (the potato no longer benches anyone)
+            blurb: typeof r.blurb === "string" && !OLD_BLURBS.includes(r.blurb) ? r.blurb.slice(0, 120) : item.blurb,
         };
     });
 }

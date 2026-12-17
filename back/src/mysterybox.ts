@@ -3273,7 +3273,7 @@ export function useMonkeyBomb(session: TimerUserSession, login: any, displayName
     if (!key)
         return { ok: false, message: "" };
     const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "monkeybomb" && p.effect.seconds > 0);
-    if (michelinLive(session))   // the kitchen's version: cooks who type MONKEY run to it, and get benched when it blows
+    if (michelinLive(session))   // the kitchen's version: cooks who type MONKEY run to it, and the thrower takes their tips when it blows
         return kitchenWeapon(session, "monkeybomb", key, who, "", ledgerCount(mbMonkeyBombs(session), key), () => grantMonkeyBomb(session, key, who, -1), prize ? prize.effect.seconds : 0);
     if (ledgerCount(mbMonkeyBombs(session), key) < 1)
         return { ok: false, message: `@${who} you have no monkey bombs.` };

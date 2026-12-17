@@ -288,3 +288,10 @@ test("the game's own hits can spend a PHD Flopper, once per id", async () => {
         server.close();
     }
 });
+
+test("the hot potato's blurb says the holder's tips go to whoever started it, even if the old 'benched' text was saved", () => {
+    const potato = (mi: any) => normalizeMichelinBox(mi).prizes.find((p: any) => p.id === "potato");
+    assert.match(potato({}).blurb, /tips go to whoever started it/);
+    assert.match(potato({ prizes: [{ id: "potato", blurb: "@ a cook to pass it. Hold it at the end and get benched." }] }).blurb, /tips go to whoever started it/);
+    assert.equal(potato({ prizes: [{ id: "potato", blurb: "my own words" }] }).blurb, "my own words", "the streamer's own text is kept");
+});
