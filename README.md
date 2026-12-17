@@ -93,11 +93,18 @@ the game versions already out (0.8.0, 0.8.1); no game update is needed:
 Game 0.8.2 and newer can also take the address without `?key=` and the key in the desk's **Timer key** box, and then
 show this timer live on the game's desk and moderator link.
 
+**Schizo prize in game voices (game 0.8.2+).** While a Schizo prize runs, the chat lines it picks are also passed to
+the game, which reads them out in random Local Voices voices instead of the browser's built-in voice. The prize itself
+is unchanged: the timer still decides when it runs, how long, and which lines. To hear only the game voices, set that
+prize's TTS volume to 0 here (Mystery box → the prize). The game skips lines while Local Voices isn't connected, so
+leave the volume up if the game or the voice PC is off.
+
 Switching the link off on the timer makes the game hold the time it earns and send it once it's back on. **new key**
 stops the old key at once; paste the new one into the desk.
 
 For other tools: `POST /api/slophouse/time` with `Authorization: Bearer <key>` (or `?key=<key>`) and the game's event JSON
 (`{"id":42,"seconds":38,"by":"name","reason":"…","at":"…"}`) adds time; `GET /api/slophouse/timer` with the same
-header returns `{"timer":{"remainingMs","paused","boost","stoppedAtZero",…}}`. Both answer on the backend's port 3003
+header returns `{"timer":{"remainingMs","paused","boost","stoppedAtZero",…},"events":[…]}`; `events` is a read-only list of the
+last 100 things the timer did (`add`, `double`, `freeze`, `resume`, `box`, `schizo`). Both answer on the backend's port 3003
 and, through the front end, on 3080.
 

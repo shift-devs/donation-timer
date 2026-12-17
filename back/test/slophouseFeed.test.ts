@@ -97,3 +97,33 @@ test("labels: sources and names", () => {
     assert.equal(sourceOf("wonder box: +10 MINUTES"), "box");
     assert.equal(byOf("[slophouse] game time (game #4)"), "");
 });
+
+test("the schizo prize: its start, each line it reads, and its end", () => {
+    const s = session();
+    const now = Date.now();
+    (s as any).schizo = { nonce: 1, startedAt: now, until: now + 90_000, name: "SCHIZO CHAT" };
+    bus.emit("mysterybox", s.userId, { phase: "idle" });
+    bus.emit("schizoLine", s.userId, { nonce: 1, name: "Ann", text: "hello gordon", t: now });
+    bus.emit("schizoLine", s.userId, { nonce: 1, name: "Bob", text: "   ", t: now }); // nothing to read
+    (s as any).schizo.nonce = 2; // a second one landed: it runs longer, and says so
+    (s as any).schizo.until = now + 150_000;
+    observeState(s);
+    (s as any).schizo = undefined;
+    bus.emit("mysterybox", s.userId, { phase: "idle" });
+    const e = feedEvents(s.userId);
+    assert.deepEqual(e.map((x) => [x.kind, x.on, x.item, x.text, x.by]), [
+        ["schizo", true, "SCHIZO CHAT", undefined, undefined],
+        ["schizo", undefined, undefined, "hello gordon", "Ann"],
+        ["schizo", true, "SCHIZO CHAT", undefined, undefined],
+        ["schizo", false, undefined, undefined, undefined],
+    ]);
+    assert.ok(e[0].seconds! >= 89 && e[0].seconds! <= 90);
+    assert.ok(e[2].seconds! >= 149);
+});
+
+test("a schizo line that arrives before its start was seen still sends the start first", () => {
+    const s = session();
+    (s as any).schizo = { nonce: 1, until: Date.now() + 60_000, name: "Schizo" };
+    bus.emit("schizoLine", s.userId, { name: "Ann", text: "first" });
+    assert.deepEqual(feedEvents(s.userId).map((x) => [x.on, x.text]), [[true, undefined], [undefined, "first"]]);
+});

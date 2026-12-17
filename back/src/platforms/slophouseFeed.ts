@@ -11,13 +11,15 @@ import { bus } from "../bus";
 
 export type FeedEvent = {
     id: string
-    kind: "add" | "double" | "freeze" | "resume" | "box"
+    kind: "add" | "double" | "freeze" | "resume" | "box" | "schizo"
     seconds?: number      // add: what it actually moved the clock (after caps; negative when a prize took time)
     by?: string           // who it's from, when the timer knows
     source?: string       // add: sub | bits | tip | shop | box | firesale | drop | revive | manual | slophouse | other
                           // box: mystery | wonder
-    item?: string         // box: the prize; double: "x2 <reason>"; freeze: the reason; add: "double time" if one was spent
-    on?: boolean          // double: true when a boost starts, false when it ends
+    item?: string         // box: the prize; double: "x2 <reason>"; freeze: the reason; add: "double time" if one was spent;
+                          // schizo: the prize's name
+    on?: boolean          // double/schizo: true when it starts, false when it ends
+    text?: string         // schizo: one chat line the prize is reading out (no "on": a line, not a start or stop)
     clockSec?: number     // the timer's remaining seconds right after it happened
     at: number            // ms, timer server clock
 };
@@ -27,10 +29,10 @@ const BOOT = Date.now().toString(36);
 let serial = 0;
 const feeds: { [userId: number]: FeedEvent[] } = {};
 // what the last look at each session found, so a change can be told from a repeat
-const seen: { [userId: number]: { paused: boolean, boost: string, boxNonce: number, opener: string, openerAt: number } } = {};
+const seen: { [userId: number]: { paused: boolean, boost: string, boxNonce: number, opener: string, openerAt: number, schizo: string } } = {};
 
 function state(userId: number){
-    return seen[userId] || (seen[userId] = { paused: false, boost: "", boxNonce: -1, opener: "", openerAt: 0 });
+    return seen[userId] || (seen[userId] = { paused: false, boost: "", boxNonce: -1, opener: "", openerAt: 0, schizo: "" });
 }
 
 export function pushFeedEvent(userId: number, e: Omit<FeedEvent, "id" | "at"> & { at?: number }): FeedEvent {
@@ -168,6 +170,29 @@ export function observeState(session: TimerUserSession, now = Date.now()){
             pushFeedEvent(session.userId, { kind: "double", on: true, item: boost, clockSec: remainingSec(session, now) });
         st.boost = boost;
     }
+    // the schizo prize (chat read aloud): its start and its end. "seconds" is how long it has left when it starts or
+    // is extended by a second one landing.
+    const z = session.schizo;
+    const schizo = z && z.until > now ? `${z.nonce}` : "";
+    if (schizo !== st.schizo){
+        if (schizo)
+            pushFeedEvent(session.userId, { kind: "schizo", on: true, item: z!.name, seconds: Math.max(1, Math.round((z!.until - now) / 1000)) });
+        else
+            pushFeedEvent(session.userId, { kind: "schizo", on: false });
+        st.schizo = schizo;
+    }
+}
+
+// a chat line the schizo prize is reading out (bus "schizoLine", the same line the /mysterybox source gets), so the
+// game can read it in one of its own voices instead. the prize, its clock and what it lets through are the timer's.
+export function observeSchizoLine(session: TimerUserSession, line: any){
+    if (!session || !line)
+        return;
+    const text = String(line.text || "").trim();
+    if (!text)
+        return;
+    observeState(session); // a line means it's running: make sure its start went out first
+    pushFeedEvent(session.userId, { kind: "schizo", text, by: String(line.name || ""), at: Number(line.t) || Date.now() });
 }
 
 // wired once at startup (api.ts). listeners only: nothing here sends anything back into the timer.
@@ -181,5 +206,7 @@ export function startSlophouseFeed(getSession: (userId: number) => TimerUserSess
     };
     bus.on("logEntry", (id: number, entry: any) => guard(() => { const s = live(id); if (s) observeLog(s, entry); }));
     bus.on("mysterybox", (id: number, view: any) => guard(() => { const s = live(id); if (s) observeBox(s, view); }));
+    bus.on("mysterybox", (id: number) => guard(() => { const s = live(id); if (s) observeState(s); })); // schizo starts/ends push this
     bus.on("sync", (id: number) => guard(() => { const s = live(id); if (s) observeState(s); }));
+    bus.on("schizoLine", (id: number, line: any) => guard(() => { const s = live(id); if (s) observeSchizoLine(s, line); }));
 }
