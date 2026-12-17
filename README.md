@@ -65,3 +65,33 @@ The root `compose.yaml` just includes `docker/dev.yml`, so it's the same stack a
 - You can access the timer at: http://localhost:3080
 - The WebSocket backend is served on the same port at `/ws` (also directly on port `3003` in the Development Environment)
 - You can access the PostgreSQL database on port `5432` (Development Environment Only)
+
+## Hell's Slophouse (game time, added automatically)
+
+The game works out the subathon time chat earns (tips, mystery boxes) and sends it here as it's earned, so
+nobody copies it over by hand. Each bit of time is added once: the game retries anything that didn't get through,
+and the timer ignores a repeat it has already added. Caps and stop at zero apply like they do to a donation. Game time never sets off a prize (bonfire sale, double
+time, drops, timebomb), and nothing about the mystery boxes changes.
+The game also reads the timer back, so its screen and its moderator link show the real timer counting.
+
+**On the timer** (Settings → Connections → Hell's Slophouse):
+
+1. Press **Set up**. That makes a key and switches the link on.
+2. Copy the **Address** and the **Timer key** (click the dots to reveal it; it's hidden because this page is often on stream).
+
+**On the game PC** (the desk, `http://127.0.0.1:11300/desk` → Time to settle this week → Live timer link):
+
+1. If the box above shows time still owed, press **I added it to the timer** first if you already added it by hand.
+2. Timer: **Live**. How it gets there: **The game sends it to an address on my side**.
+3. Address: the one you copied (`http://192.168.1.5:3080/api/slophouse/time`). Method: **POST**. Body: **blank**.
+4. Timer key: paste the key. **Save timer link**, then **Send a test**: the Connections tab shows "Last test from the desk"
+   (tests never change the clock).
+
+Switching the link off on the timer makes the game hold the time it earns and send it once it's back on. **new key**
+stops the old key at once; paste the new one into the desk.
+
+For other tools: `POST /api/slophouse/time` with `Authorization: Bearer <key>` and the game's event JSON
+(`{"id":42,"seconds":38,"by":"name","reason":"…","at":"…"}`) adds time; `GET /api/slophouse/timer` with the same
+header returns `{"timer":{"remainingMs","paused","boost","stoppedAtZero",…}}`. Both are on port 3003 and, through the
+front end, on 3080.
+

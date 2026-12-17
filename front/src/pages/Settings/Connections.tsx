@@ -9,12 +9,17 @@ import {
 	Box,
 	Button,
 	HStack,
+	Code,
 	Input,
+	Switch,
 	Text,
 	Tooltip,
 	VStack,
+	useToast,
 } from "@chakra-ui/react";
 import { setConnection, startTwitchSubsDeviceAuth, setTwitchBot, startTwitchBotDeviceAuth, testTwitchBot } from "../../Api";
+import { copyText } from "../../copy";
+import { BASE_URL } from "../../Consts";
 
 // green only when the server reports the connection is actually live; the only meaningful signal.
 // tips spells out what each state actually proves so a hover explains the colour.
@@ -127,6 +132,22 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const [slToken, setSlToken] = useState("");
 	const [fwUser, setFwUser] = useState("");
 	const [fwPass, setFwPass] = useState("");
+	// hell's slophouse pushes the time its chat earns. the key is masked like the source urls: this page is
+	// often on stream, and the key is all it takes to add time.
+	const sh = conns.slophouse || {};
+	const shEnabled = !!sh.enabled;
+	const shHasKey = !!sh.hasKey;
+	const shKey = sh.key || "";
+	const shLast = sh.last || null;
+	const shUrl = `${BASE_URL}/api/slophouse/time`;
+	const [shShowKey, setShShowKey] = useState(false);
+	const toast = useToast();
+	const copy = (text: string, what: string) => {
+		copyText(text).then((ok) =>
+			toast(ok
+				? { title: `${what} copied`, status: "success", duration: 1500 }
+				: { title: "Couldn't copy — select it manually", status: "error", duration: 3000 }));
+	};
 
 	return (
 		<Box textAlign="left">
@@ -304,6 +325,108 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 								>
 									disconnect
 								</Button>
+							)}
+						</VStack>
+					</AccordionPanel>
+				</AccordionItem>
+				<AccordionItem>
+					<AccordionButton>
+						<HStack flex="1" textAlign="left">
+							<Text fontWeight={600}>Hell's Slophouse</Text>
+							{statusBadge(shEnabled && !!sh.lastOkAt && !sh.lastError, shHasKey, {
+								ok: "The game's last request got through with this key — its time is landing here.",
+								notConnecting: shEnabled
+									? "Switched on, but nothing has arrived from the game yet (or the last request was refused — see below)."
+									: "Switched off. The game keeps the time it has earned and sends it once this is back on.",
+								notSetup: "Not set up — the game's earned time is still added by hand.",
+							})}
+							{shEnabled && <Fresh ts={sh.lastOkAt} label="last heard" />}
+						</HStack>
+						<AccordionIcon />
+					</AccordionButton>
+					<AccordionPanel pb={4}>
+						<VStack align="stretch" spacing={3}>
+							<Text fontSize="sm" color="muted">
+								Adds the subathon time chat earns in Hell's Slophouse (tips, mystery boxes) as it's earned,
+								with who earned it. The game sends each bit of time once; a repeat of something already
+								added is ignored. The cap and stop at zero apply like they do to a donation; it never sets off a
+								prize (bonfire sale, double time, drops).
+							</Text>
+							{!shHasKey ? (
+								<Button colorScheme="purple" alignSelf="flex-start" onClick={() => setConnection(ws, "slophouse", { enabled: true })}>
+									Set up
+								</Button>
+							) : (
+								<>
+									<HStack justify="space-between">
+										<Text>Add the game's time</Text>
+										<Switch isChecked={shEnabled} onChange={(e) => setConnection(ws, "slophouse", { enabled: e.target.checked })} />
+									</HStack>
+									<Text fontSize="sm" fontWeight={600}>
+										In the game: desk → Time to settle → Live timer link
+									</Text>
+									<Text fontSize="xs" color="subtle">
+										Timer: Live · How it gets there: the game sends it · Method: POST · Body: blank
+									</Text>
+									<HStack>
+										<Text fontSize="sm" w="80px">Address</Text>
+										<Code p={2} fontSize="xs" flex="1" overflowX="auto" whiteSpace="nowrap">{shUrl}</Code>
+										<Button size="sm" onClick={() => copy(shUrl, "Address")}>Copy</Button>
+									</HStack>
+									<HStack>
+										<Text fontSize="sm" w="80px">Timer key</Text>
+										<Code
+											p={2}
+											fontSize="xs"
+											flex="1"
+											overflowX="auto"
+											whiteSpace="nowrap"
+											cursor="pointer"
+											title={shShowKey ? "Click to hide" : "Click to reveal"}
+											onClick={() => setShShowKey((v) => !v)}
+										>
+											{shShowKey ? shKey : "•".repeat(16)}
+										</Code>
+										<Button size="sm" isDisabled={!shKey} onClick={() => copy(shKey, "Key")}>Copy</Button>
+									</HStack>
+									<ErrorBox show={!!sh.lastError} text={sh.lastError || ""} />
+									{shLast && (
+										<Text fontSize="xs" color="subtle">
+											Last added: {shLast.seconds}s{shLast.by ? ` from ${shLast.by}` : ""} (game #{shLast.id}) {ago(shLast.at)}
+										</Text>
+									)}
+									{!!sh.lastTestAt && (
+										<Text fontSize="xs" color="subtle">
+											Last test from the desk: {ago(sh.lastTestAt)} (tests never touch the clock)
+										</Text>
+									)}
+									{(!!sh.received || !!sh.duplicates) && (
+										<Text fontSize="xs" color="faint">
+											Since the server started: {sh.received || 0} received, {sh.duplicates || 0} repeats ignored
+										</Text>
+									)}
+									<HStack spacing={4}>
+										<Button
+											size="xs"
+											variant="link"
+											colorScheme="purple"
+											onClick={() => {
+												if (window.confirm("Make a new key? The game stops getting through until the new key is pasted into its desk."))
+													setConnection(ws, "slophouse", { newKey: true });
+											}}
+										>
+											new key
+										</Button>
+										<Button
+											size="xs"
+											variant="link"
+											colorScheme="purple"
+											onClick={() => setConnection(ws, "slophouse", { disconnect: true })}
+										>
+											disconnect
+										</Button>
+									</HStack>
+								</>
 							)}
 						</VStack>
 					</AccordionPanel>

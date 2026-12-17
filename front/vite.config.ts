@@ -91,6 +91,11 @@ export default defineConfig({
 				target: "http://dev-back:3003",
 				ws: true,
 			},
+			// inbound hooks on the backend (Hell's Slophouse pushes the subathon time its chat earns), so the
+			// game is pointed at the one address everything else already uses
+			"/api/slophouse": {
+				target: "http://dev-back:3003",
+			},
 		},
 	},
 	plugins: [react(), refreshMediaLists()],

@@ -1,5 +1,6 @@
 import { normalizeTwitchSubs } from "./platforms/twitchSubs";
 import { normalizeTwitchBot } from "./platforms/twitchBot";
+import { normalizeSlophouse } from "./platforms/slophouse";
 
 // per-platform connection config (what to watch). twitch channel defaults to the login name.
 export function normalizeConnections(raw: any, name: string, slToken: string){
@@ -21,5 +22,8 @@ export function normalizeConnections(raw: any, name: string, slToken: string){
         // the account this app speaks and moderates as (see platforms/twitchBot.ts). its twitch app may be
         // left blank, in which case the sub-count connection's is used.
         twitchBot: normalizeTwitchBot(c.twitchBot),
+        // hell's slophouse pushes the time its chat earns (see platforms/slophouse.ts): the key, the switch, and
+        // which events it has already applied
+        slophouse: normalizeSlophouse(c.slophouse),
     };
 }

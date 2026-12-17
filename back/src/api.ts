@@ -1,4 +1,5 @@
 import url from "url";
+import http from "http";
 import axios, { AxiosResponse } from "axios";
 import WebSocket from "ws";
 import { WSS_PORT, WS_FORCE_SYNC_TIME, WS_HB_TIME, WS_MSG_BURST, WS_MSG_RATE, CLIENT_ID, ALLOWED_USERS } from "./config";
@@ -15,7 +16,7 @@ import { normalizeFiresale, firesaleView, startFiresale, stopFiresale, declareFi
 import { updateGiveawayWin, deleteGiveawayWin } from "./giveaways";
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
-import { getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor } from "./session";
+import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor } from "./session";
 import { normalizeFwProductBonuses, normalizeFwProductSounds, normalizeFwProductAlerts, normalizeFwProductBanners, normalizeFwProductShadows, normalizeFwProductNames, displayNameFor, alertsEnabledFor, fetchFourthwallProducts, pushFwActivity, describeError as describeFwError } from "./platforms/fourthwall";
 import { normalizeWidgetSettings } from "./widgetSettings";
 import { normalizeTwitchSubs, twitchSubsReady, startTwitchSubsDeviceAuth, runTwitchSubsDeviceAuth, describeError as describeTwitchSubsError } from "./platforms/twitchSubs";
@@ -26,6 +27,7 @@ import { normalizeDrops, dropView, startDrop, runDropCommand, clearDropQueue } f
 import { logTimerEvent, sendLogPage } from "./log";
 import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
+import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
 
@@ -181,6 +183,14 @@ function wsSync(ws: TimerWebSocket) {
                         expiresAt: curSession.twitchBotPending.expiresAt
                     } : null
                 },
+                // hell's slophouse pushes game time in (platforms/slophouse.ts). the key goes to the dashboard
+                // alone — it has to be copied into the game from there — never to a browser source.
+                slophouse: {
+                    enabled: !!(curSession.connections.slophouse && curSession.connections.slophouse.enabled),
+                    hasKey: !!(curSession.connections.slophouse && curSession.connections.slophouse.secret),
+                    key: ws.page === "settings" && curSession.connections.slophouse ? curSession.connections.slophouse.secret : "",
+                    ...slophouseStatus(curSession),
+                },
                 twitchSubs: {
                     // credentials pasted, but the one-time authorize may still be outstanding — the ui needs
                     // to tell those two states apart to know which step to show
@@ -329,8 +339,28 @@ async function wsLogin(ws: TimerWebSocket, accessToken: string){
     return;
 }
 
+const SLOPHOUSE_PREFIX = "/api/slophouse/";
+
 export function startApi(){
-    wss = new WebSocket.Server({port: WSS_PORT});
+    // one port for both: websocket upgrades go to the socket server below, plain http is the inbound hooks
+    // (hell's slophouse pushing game time). before the hooks this was a bare websocket server, which answered
+    // any plain request with 426, so nothing that worked before is turned away now.
+    const server = http.createServer((req, res) => {
+        const path = (req.url || "").split("?")[0];
+        if (path.startsWith(SLOPHOUSE_PREFIX)){
+            handleSlophouseHttp(req, res, sessions, handle);
+            return;
+        }
+        res.writeHead(426, { "Content-Type": "text/plain" });
+        res.end("Upgrade Required");
+    });
+    // a slow or stuck client can't hold a request open forever
+    server.requestTimeout = 15 * 1000;
+    server.on("error", (err) => {
+        console.log("HTTP server error:", err);
+    });
+    wss = new WebSocket.Server({ server });
+    server.listen(WSS_PORT);
 
     // a server-level socket error (EMFILE, EADDRINUSE after a rebind, ...) must be logged, never thrown
     wss.on("error", (err) => {
@@ -644,6 +674,22 @@ export function startApi(){
                         });
                         if (twitchSubsReady(curSession))
                             curSession.conTwitchSubs = connectTwitchSubsFor(curSession);
+                    } else if (platform === "slophouse") {
+                        // { enabled } switches it, { newKey } makes a fresh key (the old one stops working at once),
+                        // { disconnect } forgets the key entirely
+                        const prev = normalizeSlophouse(curSession.connections.slophouse);
+                        if (config.disconnect) {
+                            curSession.connections.slophouse = normalizeSlophouse({ seen: prev.seen });
+                            break;
+                        }
+                        const secret = config.newKey || !prev.secret ? newSlophouseSecret() : prev.secret;
+                        curSession.connections.slophouse = normalizeSlophouse({
+                            ...prev,
+                            secret,
+                            enabled: typeof config.enabled === "boolean" ? config.enabled : (prev.enabled || !prev.secret),
+                        });
+                        const st = slophouseStatus(curSession);
+                        st.lastError = "";
                     } else if (platform === "fourthwall") {
                         if (curSession.conFW)
                             curSession.conFW.disconnect();

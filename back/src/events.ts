@@ -30,6 +30,9 @@ function countSub(session: TimerUserSession, event: TimerEvent): boolean {
 // the prizes that react to contributions (the bonfire sale's multiplier, the timebomb's freeze) both ask
 // this, so the two can't drift into disagreeing about what chat just did.
 function isContribution(event: TimerEvent): boolean {
+    // a connection can say outright: hell's slophouse game time is plain time, never a contribution
+    if (event.contribution === false)
+        return false;
     return !(event.kind === "time" && event.manual);
 }
 

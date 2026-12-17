@@ -192,7 +192,7 @@ export interface TimerWebSocket extends WebSocket {
 
 // normalized event a platform adapter emits; the central handler turns it into time
 export interface TimerEvent {
-    platform: "twitch" | "streamlabs" | "youtube" | "kick" | "fourthwall"
+    platform: "twitch" | "streamlabs" | "youtube" | "kick" | "fourthwall" | "slophouse"
     kind: "sub" | "bits" | "money" | "member" | "time"
     tier?: number
     count?: number
@@ -213,5 +213,8 @@ export interface TimerEvent {
     // the time an order grants comes off its total (and the per-product bonuses), not from these.
     fwOffers?: { id: string, qty: number }[]
     manual?: boolean
+    // false marks time that isn't somebody giving something (hell's slophouse game time), so no boost, double time,
+    // drop or timebomb reacts to it (see isContribution in events.ts). absent = decided by kind/manual as before.
+    contribution?: boolean
     label: string
 }
