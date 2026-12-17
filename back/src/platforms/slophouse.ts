@@ -5,7 +5,7 @@ import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
 import { feedEvents, observeState } from "./slophouseFeed";
 import { noteGameOpen, michelinForGame, miSettings } from "../michelin";
-import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens } from "../mysterybox";
+import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens, spendShieldForGame } from "../mysterybox";
 
 // Hell's Slophouse: the overnight chat cooking game. chat earns subathon time in it (tips from plates, mystery
 // boxes), and its "live timer link" hands that time over as it's earned instead of somebody copying a number off
@@ -230,6 +230,22 @@ const LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
 
 export function receiveSlophouseMichelin(session: TimerUserSession, input: any): SlophouseResult {
     const e = input && typeof input === "object" ? input : {};
+    // {"shield":{"id","login"}}: one of the game's own hits (a nuke, a monkey bomb, the hot potato, LeMickey) met a PHD
+    // Flopper: spend it. once per id. spent:false = they had none left, so the hit lands.
+    if (e.shield && typeof e.shield === "object"){
+        const id = cleanText(e.shield.id);
+        const login = String(e.shield.login || "").trim().replace(/^@/, "");
+        if (!id || id.length > 64 || !LOGIN.test(login))
+            return { status: 400, body: { ok: false, error: "a shield use needs an id and a twitch login" } };
+        const cfg = cfgOf(session);
+        const key = `mib-shield:${id}`;
+        if (cfg.seen.includes(key))
+            return { status: 200, body: { ok: true, duplicate: true, id } };
+        cfg.seen.push(key);
+        if (cfg.seen.length > MAX_SEEN)
+            cfg.seen.splice(0, cfg.seen.length - MAX_SEEN);
+        return { status: 200, body: { ok: true, id, spent: spendShieldForGame(session, login) } };
+    }
     if (e.grant && typeof e.grant === "object"){
         const g = e.grant;
         const mi = miSettings(session);

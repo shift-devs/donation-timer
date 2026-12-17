@@ -282,7 +282,7 @@ export function canonWonderBox(raw: any) {
 // the michelin box: hell's slophouse's kitchen events as a third box, on while the game's kitchen is open (twitch
 // plays). its item list is always the game's eight events in the game's order. same rules as back/src/michelin.ts's
 // normalizeMichelinBox, key for key (the tab compares the two to know its edits have landed).
-export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds: number, blurb: string }[] = [
+export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds: number, blurb: string, type?: string, charges?: number }[] = [
 	{ id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
 	{ id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
 	{ id: "nice", name: "NICE GORDON", weight: 2, seconds: 180, blurb: "Gordon is nice. It's unsettling." },
@@ -291,6 +291,16 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
 	{ id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
 	{ id: "laxative", name: "LAXATIVE ROUND", weight: 1, seconds: 120, blurb: "Customers bolt for the loo." },
 	{ id: "birth", name: "SURPRISE DELIVERY", weight: 1, seconds: 45, blurb: "Somebody is having a baby. Push!" },
+	{ id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
+	{ id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
+	{ id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and get benched." },
+	{ id: "raygun", name: "RAY GUN SHOTS", weight: 1, seconds: 0, blurb: "!raygun <name>", type: "weapon", charges: 3 },
+	{ id: "thundergun", name: "THUNDER GUN", weight: 1, seconds: 0, blurb: "!thundergun <name>", type: "weapon", charges: 1 },
+	{ id: "fuckyougun", name: "FUCK YOU GUN", weight: 1, seconds: 0, blurb: "!fuckyougun <name>", type: "weapon", charges: 1 },
+	{ id: "firstaid", name: "FIRST AID", weight: 1, seconds: 0, blurb: "!firstaid <name>", type: "weapon", charges: 2 },
+	{ id: "icestaff", name: "ICE STAFF", weight: 1, seconds: 0, blurb: "!icestaff", type: "weapon", charges: 1 },
+	{ id: "monkeybomb", name: "MONKEY BOMB", weight: 1, seconds: 0, blurb: "!monkey", type: "weapon", charges: 1 },
+	{ id: "shield", name: "PHD FLOPPER", weight: 1, seconds: 0, blurb: "Blocks the next hit on you", type: "weapon", charges: 1 },
 ];
 
 export function canonMichelinBox(raw: any) {
@@ -324,7 +334,9 @@ export function canonMichelinBox(raw: any) {
 				name: str(p.name, 60).trim() || item.name,
 				enabled: p.enabled === undefined ? true : !!p.enabled,
 				weight: intIn(p.weight, 0, 1000, item.weight),
-				seconds: intIn(p.seconds, 1, 3600, item.seconds),
+				seconds: item.type === "weapon" ? 0 : intIn(p.seconds, 1, 3600, item.seconds),
+				type: item.type || "event",
+				charges: item.type === "weapon" ? intIn(p.charges, 1, 99, item.charges || 1) : 0,
 				image: str(p.image, 300),
 				sound: str(p.sound, 300),
 				volume: Math.min(1, Math.max(0, Number.isFinite(Number(p.volume)) ? Number(p.volume) : 1)),

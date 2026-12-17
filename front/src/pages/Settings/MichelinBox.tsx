@@ -59,7 +59,9 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 				<b>/mysterybox</b> source with the Mystery Box tab&apos;s reel speed and hold, and the item it lands on <b>runs in
 				the game</b> with whoever opened it. If the kitchen can&apos;t run it, the box goes back to them. While the
 				kitchen is open (<b>Twitch Plays</b>), Michelin boxes are on and mystery and wonder boxes are off; the rest
-				of the time it&apos;s the other way round. Nobody loses any box they hold either way. The game&apos;s own box
+				of the time it&apos;s the other way round. Nobody loses any box they hold either way. Weapon items (ray gun shots,
+				thunder gun, ice staff, PHD Flopper…) go into the <b>same stock</b> as the mystery box&apos;s. During Twitch Plays every
+				held weapon works <b>only in the kitchen</b> (no Twitch timeouts, no timer freeze); the rest of the time, as always. The game&apos;s own box
 				rewards (a perfect plate, the episode MVP, <Code fontSize="xs">!mib buy</Code> with game credit) put boxes in this
 				wallet, and box games, raffles and drops can pay Michelin boxes too (pick it as their box kind).
 			</Text>
@@ -153,9 +155,15 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 									<Text fontSize="sm" color="muted">rarity</Text>
 									<NumberField width="80px" min={0} max={1000} value={p.weight} onCommit={(n) => patchPrize(p.id, { weight: n }, `w${p.id}`)} />
 									<Badge colorScheme="blue">{total && p.enabled && p.weight > 0 ? ((p.weight / total) * 100).toFixed(1) : "0"}%</Badge>
-									<Text fontSize="sm" color="muted">{p.id === "extra" ? "adds" : "lasts"}</Text>
-									<NumberField width="80px" min={1} max={3600} value={p.seconds} onCommit={(n) => patchPrize(p.id, { seconds: n }, `s${p.id}`)} />
-									<Text fontSize="sm" color="muted">{p.id === "extra" ? "sec of subathon time" : "sec"}</Text>
+									{p.type === "weapon" ? (<>
+										<Text fontSize="sm" color="muted">gives</Text>
+										<NumberField width="70px" min={1} max={99} value={p.charges} onCommit={(n) => patchPrize(p.id, { charges: n }, `c${p.id}`)} />
+										<Text fontSize="sm" color="muted">{p.id === "shield" ? "(same stock as the mystery box's)" : "charges (same stock as the mystery box's)"}</Text>
+									</>) : p.id === "nuke" ? null : (<>
+										<Text fontSize="sm" color="muted">{p.id === "extra" ? "adds" : p.id === "timebomb" ? "fuse" : "lasts"}</Text>
+										<NumberField width="80px" min={1} max={3600} value={p.seconds} onCommit={(n) => patchPrize(p.id, { seconds: n }, `s${p.id}`)} />
+										<Text fontSize="sm" color="muted">{p.id === "extra" ? "sec of subathon time" : "sec"}</Text>
+									</>)}
 									<Button size="xs" variant="ghost" onClick={() => testMysteryBox(ws, p.id, "michelin")}>Test</Button>
 								</Flex>
 								<Flex align="center" gap={2} wrap="wrap">

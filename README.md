@@ -107,12 +107,20 @@ Buzz Lightyear: Wired, Ray Gun, Extra Time, Laxative Round and Surprise Delivery
   pick it as their box kind. **Gifted subs** earn Michelin boxes during Twitch Plays and *no box* the rest of the time.
   This replaces the mystery box's gifted-sub boxes; the subs per box and the batch/cumulative mode stay on the Mystery Box
   tab. Switch it off on the Michelin Box tab and gifted subs earn mystery boxes as before.
+- **Weapons.** The box can also land on the timer's own prizes. **Weapon items** (ray gun shots, thunder gun, fuck you gun,
+  first aid, ice staff, monkey bomb, PHD Flopper) give charges into the *same* stock the mystery box fills. **Event
+  items** (nuke, time bomb, hot potato) run in the kitchen. During Twitch Plays every held weapon works **only in the
+  kitchen**: `!raygun name` benches that cook instead of timing them out, `!icestaff` plants a donation-streak bomb on
+  the pass instead of freezing the timer, and so on. Hell's Slophouse's desk has the bench lengths (Timer weapons). A
+  PHD Flopper blocks the next kitchen hit too (the thunder gun goes through it, as in chat). A weapon the kitchen can't
+  use (nobody by that name in it) is handed back. Outside Twitch Plays the weapons work exactly as before.
 - The switch **Michelin boxes on** turns the whole feature off: nothing switches over, and `!mib` is left to the game.
 
 The game's side: `GET /api/slophouse/timer?open=1|0&v=<version>` (the read it already makes) reports the kitchen and gets
 `michelin: {managed, live, command, opens: [...]}` back. `POST /api/slophouse/michelin` with the same key and
-`{"id","state":"taken"|"started"|"refund","why"}` reports on a box, or `{"grant":{"id","login","name","n","why"}}` puts boxes
-in a viewer's wallet (each grant id counts once; 409 means Michelin boxes are off here and the game keeps the box).
+`{"id","state":"taken"|"started"|"refund","why"}` reports on a box or a weapon (`opens` items with `kind:"weapon"`, a
+`target` and `blocked`), `{"shield":{"id","login"}}` spends a PHD Flopper (the read lists holders in `shields`), or
+`{"grant":{"id","login","name","n","why"}}` puts boxes in a viewer's wallet (each grant id counts once; 409 means Michelin boxes are off here and the game keeps the box).
 
 ## Hell's Slophouse (game time, added automatically)
 

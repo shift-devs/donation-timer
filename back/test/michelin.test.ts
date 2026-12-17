@@ -30,7 +30,8 @@ const land = () => new Promise((r) => setTimeout(r, 1300));
 test("the item list is always the game's eight events, in its order, keeping what the streamer set", () => {
     const cfg = normalizeMichelinBox({ command: "!MIB", prizes: [{ id: "ray", weight: 9, seconds: 30, name: "ZAP" }, { id: "bogus", weight: 5 }] });
     assert.deepEqual(cfg.prizes.map((p: any) => p.id), MICHELIN_IDS);
-    assert.deepEqual(MICHELIN_IDS, ["nyquil", "cursed", "nice", "buzz", "ray", "extra", "laxative", "birth"]);
+    assert.deepEqual(MICHELIN_IDS.slice(0, 8), ["nyquil", "cursed", "nice", "buzz", "ray", "extra", "laxative", "birth"]);
+    assert.deepEqual(MICHELIN_IDS.slice(8), ["nuke", "timebomb", "potato", "raygun", "thundergun", "fuckyougun", "firstaid", "icestaff", "monkeybomb", "shield"]);
     const ray = cfg.prizes.find((p: any) => p.id === "ray");
     assert.equal(ray.weight, 9);
     assert.equal(ray.seconds, 30);
@@ -81,7 +82,7 @@ test("kitchen open: mystery and wonder boxes can't be opened, Michelin boxes can
 });
 
 test("an opened Michelin box goes to the game, which takes it, starts it, and only then can the next one open", async () => {
-    const s = session({ prizes: [{ id: "nyquil", weight: 1, seconds: 240 }, ...["cursed", "nice", "buzz", "ray", "extra", "laxative", "birth"].map((id) => ({ id, weight: 0 }))] });
+    const s = session({ prizes: MICHELIN_IDS.map((id) => id === "nyquil" ? { id, weight: 1, seconds: 240 } : { id, weight: 0 }) });
     grantMysteryBox(s, "ann", "Ann", 2, "", "michelin");
     const key = s.connections.slophouse.secret;
     const server = http.createServer((req, res) => handleSlophouseHttp(req, res, [s], () => {}));
@@ -118,7 +119,7 @@ test("an opened Michelin box goes to the game, which takes it, starts it, and on
 });
 
 test("a box the kitchen can't run, or the game never picks up, goes back to its opener", async () => {
-    const s = session({ mode: "on" });
+    const s = session({ mode: "on", prizes: MICHELIN_IDS.map((id) => ({ id, weight: id === "cursed" ? 1 : 0 })) });
     grantMysteryBox(s, "bob", "Bob", 1, "", "michelin");
     assert.equal(openMysteryBox(s, "bob", "Bob", "michelin").ok, true);
     await land();
@@ -192,4 +193,75 @@ test("chat: !mib opens in the kitchen; !mib buy is left to the game; with Michel
     endMysteryBox(s);
     const off = session({ enabled: false });
     assert.equal(handleMysteryBoxChat(off, "eve", "Eve", "!mib open", false), false);
+});
+
+// ---- the timer's held weapons in the kitchen (SHiFT: "this is also how we get mystery box weapons usable on hells kitchen")
+
+import { shootGun, useIceStaff, grantRaygun, grantShield, grantIceStaff, raygunCount, mbIceStaffs } from "../src/mysterybox";
+import { shieldLedger } from "../src/chat";
+import { ledgerCount } from "../src/ledger";
+
+test("a Michelin box can land on a weapon: its charges go into the same stock as the mystery box's", async () => {
+    const only = (id: string) => ({ prizes: [...MICHELIN_IDS, "nuke", "timebomb", "potato", "raygun", "thundergun", "fuckyougun", "firstaid", "icestaff", "monkeybomb", "shield"].map((x) => ({ id: x, weight: x === id ? 1 : 0, charges: 4 })), mode: "on" });
+    const s = session(only("raygun"));
+    grantMysteryBox(s, "gus", "Gus", 1, "", "michelin");
+    grantRaygun(s, "gus", "Gus", 1);   // one from a mystery box already
+    assert.equal(openMysteryBox(s, "gus", "Gus", "michelin").ok, true);
+    await land();
+    assert.equal(raygunCount(s, "gus"), 5, "4 from the box on top of the 1 they had");
+    assert.equal(michelinPending(s).length, 0, "nothing for the kitchen: it's a weapon to hold");
+    endMysteryBox(s);
+});
+
+test("in Twitch Plays a held weapon works only in the kitchen: no timeout, the game gets it; a PHD Flopper blocks it (not the thunder gun)", async () => {
+    const s = session({ mode: "on" });
+    grantRaygun(s, "hal", "Hal", 2);
+    let r = await shootGun(s, "raygun", "hal", "Hal", "@Ivy");
+    assert.equal(r.ok, true);
+    assert.equal(raygunCount(s, "hal"), 1);
+    let o = michelinPending(s)[0];
+    assert.deepEqual([o.kind, o.item, o.target, o.blocked, o.login], ["weapon", "raygun", "ivy", false, "hal"]);
+    assert.equal(openBlockedBy(s, "michelin"), "", "a weapon doesn't hold up the next box");
+    settleMichelinOpen(s, o.id, "refund", "nobody called ivy in the kitchen");
+    assert.equal(raygunCount(s, "hal"), 2, "a shot the kitchen couldn't use is handed back");
+    grantShield(s, "ivy", "Ivy", 1);
+    r = await shootGun(s, "raygun", "hal", "Hal", "ivy");
+    assert.match(r.message, /PHD Flopper/);
+    assert.equal(ledgerCount(shieldLedger(s), "ivy"), 0);
+    o = michelinPending(s).at(-1)!;
+    assert.equal(o.blocked, true);
+    grantShield(s, "ivy", "Ivy", 1);
+    grantMysteryBox(s, "hal", "Hal", 0);
+    const { grantThundergun } = require("../src/mysterybox");
+    grantThundergun(s, "hal", "Hal", 1);
+    await shootGun(s, "thundergun", "hal", "Hal", "ivy");
+    assert.equal(michelinPending(s).at(-1)!.blocked, false, "the thunder gun goes through a PHD Flopper, as it does in chat");
+    assert.equal(ledgerCount(shieldLedger(s), "ivy"), 1);
+    assert.equal((await shootGun(s, "raygun", "hal", "Hal", "gordon")).ok, true, "and Gordon can be shot");
+});
+
+test("in Twitch Plays the ice staff plants the kitchen's donation-streak bomb instead of freezing the timer", () => {
+    const s = session({ mode: "on" });
+    grantIceStaff(s, "jo", "Jo", 1);
+    const before = s.timerPause;
+    assert.equal(useIceStaff(s, "jo", "Jo").ok, true);
+    assert.equal(s.timerPause, before, "the subathon timer isn't frozen");
+    assert.equal(ledgerCount(mbIceStaffs(s), "jo"), 0);
+    assert.equal(michelinPending(s)[0].item, "icestaff");
+});
+
+test("the game's own hits can spend a PHD Flopper, once per id", async () => {
+    const s = session();
+    grantShield(s, "kim", "Kim", 1);
+    const server = http.createServer((req, res) => handleSlophouseHttp(req, res, [s], () => {}));
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const post = async (body: any) => (await fetch(base + SLOPHOUSE_MICHELIN_PATH, { method: "POST", headers: { Authorization: `Bearer ${s.connections.slophouse.secret}` }, body: JSON.stringify(body) })).json();
+    try {
+        assert.equal((await post({ shield: { id: "s1", login: "kim" } })).spent, true);
+        assert.equal((await post({ shield: { id: "s1", login: "kim" } })).duplicate, true);
+        assert.equal((await post({ shield: { id: "s2", login: "kim" } })).spent, false, "none left: the hit lands");
+    } finally {
+        server.close();
+    }
 });

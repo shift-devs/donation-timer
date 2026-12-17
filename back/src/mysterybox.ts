@@ -31,6 +31,7 @@ import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
 import { makeEquation } from "./algebra";
 import { miSettings, michelinLive, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
+import { ledgerKey as loginKey } from "./ledger";
 import { DEFAULT_QUICK_REVIVE, normalizeQuickRevive, isReviving, startQuickRevive, endQuickRevive, startChallenge, sayTime, randomChatter, setBoxPayer, shotLanded } from "./quickRevive";
 
 const MAX_NAME = 25;          // twitch's own username ceiling
@@ -1407,7 +1408,12 @@ function landMysteryBox(session: TimerUserSession){
         chatAnnounce(session, `@${mb.openerName || mb.opener} opened a ${boxWord(kind)} and got ${prize.name || "???"}!`, "purple");
     // a michelin box's prize is one of the kitchen's events: it goes to the game to run with the opener
     // (michelin.ts). a rehearsal doesn't — the game desk can start any event itself.
-    if (prize && kind === "michelin"){
+    if (prize && kind === "michelin" && prize.type === "weapon"){
+        // one of the timer's own held weapons, into the same stock the mystery box fills
+        if (!mb.isTest)
+            grantWeaponCharges(session, prize.id, mb.opener, mb.openerName || mb.opener, prize.charges || 1);
+    }
+    else if (prize && kind === "michelin"){
         if (!mb.isTest){
             const open = addMichelinOpen(session, { item: prize.id, title: prize.name || prize.id, login: mb.opener, by: mb.openerName || mb.opener, seconds: prize.seconds });
             emitTerminal(session.userId, `MICHELINBOX — ${open.title} is on its way to the kitchen for ${open.by}.`, true);
@@ -1437,8 +1443,75 @@ function landMysteryBox(session: TimerUserSession){
 // michelin boxes and the kitchen (see michelin.ts)
 // ---------------------------------------------------------------------------
 
+// a weapon's charges, whichever wallet it lives in. returns what they hold now.
+function weaponWallet(id: string): { grant: (s: TimerUserSession, login: any, name: any, n: number) => number, cmd: (s: TimerUserSession) => string, word: string } | null {
+    if (id === "raygun" || id === "thundergun" || id === "fuckyougun" || id === "firstaid")
+        return { grant: (s, l, n, k) => grantGun(s, id, l, n, k), cmd: (s) => GUNS[id].command(s) + " <name>", word: GUNS[id].name };
+    if (id === "icestaff")
+        return { grant: grantIceStaff, cmd: (s) => mbSettings(s).iceStaffCommand, word: "ice staff" };
+    if (id === "monkeybomb")
+        return { grant: grantMonkeyBomb, cmd: (s) => mbSettings(s).monkeyCommand, word: "monkey bomb" };
+    if (id === "shield")
+        return { grant: grantShield, cmd: () => "", word: "PHD Flopper" };
+    return null;
+}
+
+function grantWeaponCharges(session: TimerUserSession, id: string, login: string, name: string, n: number){
+    const w = weaponWallet(id);
+    if (!w || !login)
+        return;
+    const held = w.grant(session, login, name, n);
+    emitTerminal(session.userId, `MICHELINBOX — ${name} got ${n} ${w.word}${n === 1 ? "" : " charges"} (${held} held).`, true);
+    chatSay(session, w.cmd(session)
+        ? `@${name} you got ${n === 1 ? "a" : n} ${w.word}${n === 1 ? "" : " charges"} (${held} held) — !${w.cmd(session)}. It works in the kitchen during Twitch Plays.`
+        : `@${name} you got ${n === 1 ? "a" : n} ${w.word} (${held} held): it blocks the next hit on you, in chat or in the kitchen.`);
+}
+
+// a held weapon used in the kitchen while twitch plays is on (SHiFT picked "kitchen only": no twitch timeout, no
+// timer freeze). the charge is spent here and the game plays it out; one it can't use (nobody by that name in the
+// kitchen) is handed back. the thunder gun goes through a PHD Flopper, as it does in chat.
+function kitchenWeapon(session: TimerUserSession, item: string, key: string, who: string, rawTarget: any, held: number, spend: () => void, seconds = 0): { ok: boolean, message: string } {
+    const w = weaponWallet(item)!;
+    if (held < 1)
+        return { ok: false, message: `@${who} you have no ${w.word}${item === "raygun" || item === "thundergun" || item === "fuckyougun" ? " shots" : "s"} left.` };
+    const aimed = item === "raygun" || item === "thundergun" || item === "fuckyougun" || item === "firstaid";
+    const target = aimed ? String(rawTarget || "").trim().replace(/^@/, "").toLowerCase() : "";
+    if (aimed && !/^[a-z0-9_]{1,25}$/.test(target))
+        return { ok: false, message: `@${who} ${item === "firstaid" ? "heal" : "shoot"} who? Try !${w.cmd(session).split(" ")[0]} someone${item === "firstaid" ? "" : " (or gordon, or random)"} — in the kitchen.` };
+    let blocked = false;
+    if (aimed && item !== "firstaid" && item !== "thundergun" && target !== "gordon" && target !== "random" && ledgerCount(shieldLedger(session), target) > 0){
+        ledgerGrant(shieldLedger(session), target, target, -1);
+        blocked = true;
+    }
+    spend();
+    addMichelinOpen(session, { kind: "weapon", item, target, blocked, title: w.word, login: key, by: who, seconds });
+    emitTerminal(session.userId, `MICHELINBOX — ${who} used the ${w.word}${target ? ` on ${target}` : ""} in the kitchen${blocked ? " (a PHD Flopper blocked it)" : ""}.`, true);
+    emitSync(session.userId);
+    return { ok: true, message: blocked ? `@${target}'s PHD Flopper took ${who}'s ${w.word} shot!` : "" };
+}
+
+// the game took a PHD Flopper for one of its own hits (a nuke, a monkey bomb, the hot potato, LeMickey)
+export function spendShieldForGame(session: TimerUserSession, login: string): boolean {
+    const key = loginKey(login);
+    if (!key || ledgerCount(shieldLedger(session), key) < 1)
+        return false;
+    ledgerGrant(shieldLedger(session), key, key, -1);
+    emitSync(session.userId);
+    return true;
+}
+
 // give a michelin box back to its opener: the kitchen couldn't run it
 function refundMichelin(session: TimerUserSession, o: MichelinOpen, why: string){
+    if (o.kind === "weapon"){
+        // a weapon that couldn't be used: the charge goes back (and the shield it spent, if it hit one)
+        const w = weaponWallet(o.item);
+        if (w)
+            w.grant(session, o.login, o.by, 1);
+        if (o.blocked && o.target)
+            ledgerGrant(shieldLedger(session), o.target, o.target, 1);
+        chatSay(session, `@${o.by} your ${o.title} didn't go off in the kitchen (${why}) — you keep it.`);
+        return;
+    }
     const cmd = miSettings(session).command;
     const held = grantMysteryBox(session, o.login, o.by, 1, "", "michelin");
     emitTerminal(session.userId, `MICHELINBOX — ${o.by}'s ${o.title} didn't run in the kitchen (${why}). Their box is back; they hold ${held}.`);
@@ -3002,6 +3075,8 @@ export async function shootGun(session: TimerUserSession, gun: GunKind, shooter:
     const key = boxKey(shooter);
     const who = str(shooterName, MAX_NAME) || key;
     // the ray gun, thunder gun and fuck you gun can be fired at random; first aid is always aimed
+    if (key && michelinLive(session))
+        return kitchenWeapon(session, gun, key, who, target, gunCount(session, gun, key), () => grantGun(session, gun, key, who, -1));
     const random = !g.heal && String(target || "").trim().toLowerCase() === "random";
     const at = random ? randomTarget(session, key) : resolveTarget(session, target);
     if (!key)
@@ -3147,9 +3222,11 @@ export function useIceStaff(session: TimerUserSession, login: any, displayName: 
     const who = str(displayName, MAX_NAME) || key;
     if (!key)
         return { ok: false, message: "" };
+    const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "icestaff" && p.effect.seconds > 0);
+    if (michelinLive(session))   // the kitchen's version: a donation-streak bomb on the pass, with the prize's fuse
+        return kitchenWeapon(session, "icestaff", key, who, "", ledgerCount(mbIceStaffs(session), key), () => grantIceStaff(session, key, who, -1), prize ? prize.effect.seconds : 0);
     if (ledgerCount(mbIceStaffs(session), key) < 1)
         return { ok: false, message: `@${who} you have no ice staff uses.` };
-    const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "icestaff" && p.effect.seconds > 0);
     const name = (prize && prize.name) || "Ice Staff";
     // checked before the use is spent, so these never cost anybody theirs
     if (!prize)
@@ -3195,9 +3272,11 @@ export function useMonkeyBomb(session: TimerUserSession, login: any, displayName
     const who = str(displayName, MAX_NAME) || key;
     if (!key)
         return { ok: false, message: "" };
+    const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "monkeybomb" && p.effect.seconds > 0);
+    if (michelinLive(session))   // the kitchen's version: cooks who type MONKEY run to it, and get benched when it blows
+        return kitchenWeapon(session, "monkeybomb", key, who, "", ledgerCount(mbMonkeyBombs(session), key), () => grantMonkeyBomb(session, key, who, -1), prize ? prize.effect.seconds : 0);
     if (ledgerCount(mbMonkeyBombs(session), key) < 1)
         return { ok: false, message: `@${who} you have no monkey bombs.` };
-    const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "monkeybomb" && p.effect.seconds > 0);
     if (!prize)
         return { ok: false, message: `@${who} the monkey bomb isn't set up right now — you keep yours.` };
     const e = prize.effect;

@@ -20,7 +20,11 @@ import { TimerUserSession } from "./types";
 
 // the kitchen's events, as hell's slophouse names them (MICHELIN_EVENTS in its kitchen.mjs). the ids are the game's
 // and can't change; the rest is a starting point the streamer retunes on the tab.
-export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds: number, blurb: string }[] = [
+// type "event": the game runs it in the kitchen. type "weapon": the box hands the opener charges of one of the timer's
+// held weapons (the SAME stock as the mystery box's: a ray gun is a ray gun), which work in the kitchen during twitch
+// plays and as they always have the rest of the time. `charges` is how many it gives.
+export type MichelinItem = { id: string, name: string, weight: number, seconds: number, blurb: string, type?: "event" | "weapon", charges?: number };
+export const MICHELIN_ITEMS: MichelinItem[] = [
     { id: "nyquil", name: "NYQUIL GORDON", weight: 3, seconds: 300, blurb: "Gordon is out cold. The opener runs the pass." },
     { id: "cursed", name: "CURSED RECIPE", weight: 2, seconds: 180, blurb: "Every order comes out cursed." },
     { id: "nice", name: "NICE GORDON", weight: 2, seconds: 180, blurb: "Gordon is nice. It's unsettling." },
@@ -30,7 +34,20 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
     { id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
     { id: "laxative", name: "LAXATIVE ROUND", weight: 1, seconds: 120, blurb: "Customers bolt for the loo." },
     { id: "birth", name: "SURPRISE DELIVERY", weight: 1, seconds: 45, blurb: "Somebody is having a baby. Push!" },
+    // the timer's own prizes, kitchen versions (SHiFT: "this is also how we get mystery box weapons usable on hells kitchen")
+    { id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
+    { id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
+    { id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and get benched." },
+    { id: "raygun", name: "RAY GUN SHOTS", weight: 1, seconds: 0, blurb: "!raygun <name>", type: "weapon", charges: 3 },
+    { id: "thundergun", name: "THUNDER GUN", weight: 1, seconds: 0, blurb: "!thundergun <name>", type: "weapon", charges: 1 },
+    { id: "fuckyougun", name: "FUCK YOU GUN", weight: 1, seconds: 0, blurb: "!fuckyougun <name>", type: "weapon", charges: 1 },
+    { id: "firstaid", name: "FIRST AID", weight: 1, seconds: 0, blurb: "!firstaid <name>", type: "weapon", charges: 2 },
+    { id: "icestaff", name: "ICE STAFF", weight: 1, seconds: 0, blurb: "!icestaff", type: "weapon", charges: 1 },
+    { id: "monkeybomb", name: "MONKEY BOMB", weight: 1, seconds: 0, blurb: "!monkey", type: "weapon", charges: 1 },
+    { id: "shield", name: "PHD FLOPPER", weight: 1, seconds: 0, blurb: "Blocks the next hit on you", type: "weapon", charges: 1 },
 ];
+// what the timer's held weapons are called when one is used in the kitchen
+export const KITCHEN_WEAPONS = ["raygun", "thundergun", "fuckyougun", "firstaid", "icestaff", "monkeybomb"];
 export const MICHELIN_IDS = MICHELIN_ITEMS.map((i) => i.id);
 
 export const MICHELIN_MODES = ["auto", "on", "off"];
@@ -54,7 +71,7 @@ export const DEFAULT_MICHELINBOX = {
     // the reel's title and the colour it pulses in: michelin red by default
     titleColor: "#ffffff",
     pulseColor: "#e4002b",
-    prizes: MICHELIN_ITEMS.map((i) => ({ ...i, enabled: true, image: "", sound: "", volume: 1 })),
+    prizes: [] as any[],   // filled by normalizeMichelinPrizes
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -83,7 +100,9 @@ export function normalizeMichelinPrizes(raw: any): any[] {
             name: str(r.name, 60).trim() || item.name,
             enabled: r.enabled === undefined ? true : !!r.enabled,
             weight: numIn(r.weight, 0, 1000, item.weight),
-            seconds: numIn(r.seconds, 1, 3600, item.seconds),
+            seconds: item.type === "weapon" ? 0 : numIn(r.seconds, 1, 3600, item.seconds),
+            type: item.type || "event",
+            charges: item.type === "weapon" ? numIn(r.charges, 1, 99, item.charges || 1) : 0,
             image: str(r.image, 300),
             sound: str(r.sound, 300),
             volume: Math.min(1, Math.max(0, Number.isFinite(Number(r.volume)) ? Number(r.volume) : 1)),
@@ -161,6 +180,9 @@ export function resetMichelinGame(userId: number){
 
 export type MichelinOpen = {
     id: string
+    kind?: "box" | "weapon" // box: an event the box landed on; weapon: a held weapon used in the kitchen
+    target?: string     // weapon: who it's aimed at (a login, "gordon" or "random")
+    blocked?: boolean   // weapon: the target's PHD Flopper took it
     item: string        // the event id (nyquil, cursed, ...)
     title: string       // what the reel landed on, as the tab names it
     login: string       // who opened it
@@ -184,11 +206,12 @@ export function michelinPending(session: TimerUserSession): MichelinOpen[] {
 export function normalizeMichelinPending(raw: any): MichelinOpen[] {
     if (!Array.isArray(raw))
         return [];
-    return raw.filter((o: any) => o && typeof o.id === "string" && MICHELIN_IDS.includes(o.item) && typeof o.login === "string")
+    return raw.filter((o: any) => o && typeof o.id === "string" && (MICHELIN_IDS.includes(o.item) || KITCHEN_WEAPONS.includes(o.item)) && typeof o.login === "string")
         .slice(-20)
         .map((o: any) => ({
             id: o.id.slice(0, 40), item: o.item, title: str(o.title, 60), login: o.login.slice(0, 25), by: str(o.by, 25),
-            seconds: numIn(o.seconds, 1, 3600, 60), at: Number(o.at) || Date.now(), ...(o.taken ? { taken: Number(o.taken) } : {}),
+            seconds: numIn(o.seconds, 0, 3600, 60), at: Number(o.at) || Date.now(), ...(o.taken ? { taken: Number(o.taken) } : {}),
+            ...(o.kind === "weapon" ? { kind: "weapon" as const, target: str(o.target, 25), blocked: !!o.blocked } : {}),
         }));
 }
 
@@ -202,10 +225,20 @@ export function addMichelinOpen(session: TimerUserSession, o: Omit<MichelinOpen,
 // one the game hasn't said "started" or "refund" for yet: the next box waits for it (one box at a time in the
 // kitchen, and a pile of them would be refunded long before the game got to them)
 export function waitingForKitchen(session: TimerUserSession): MichelinOpen | null {
-    return michelinPending(session)[0] || null;
+    return michelinPending(session).find((o) => o.kind !== "weapon") || null;
 }
 
 // what the game reads, next to the clock
+// who holds a PHD Flopper (the timer's timeout shield), for the game's own hits: a nuke, a monkey bomb, the hot potato
+export function shieldHolders(session: TimerUserSession): { [login: string]: number } {
+    const out: { [login: string]: number } = {};
+    const led = session.shields || {};
+    for (const k of Object.keys(led).slice(0, 500))
+        if (led[k] && led[k].count > 0)
+            out[k] = led[k].count;
+    return out;
+}
+
 export function michelinForGame(session: TimerUserSession, now = Date.now()){
     const cfg = miSettings(session);
     return {
@@ -214,6 +247,8 @@ export function michelinForGame(session: TimerUserSession, now = Date.now()){
         managed: cfg.enabled && cfg.mode !== "off",
         live: michelinLive(session, now),
         command: cfg.command,
-        opens: michelinPending(session).map((o) => ({ id: o.id, item: o.item, title: o.title, login: o.login, by: o.by, seconds: o.seconds, at: o.at })),
+        opens: michelinPending(session).map((o) => ({ id: o.id, kind: o.kind || "box", item: o.item, title: o.title, login: o.login, by: o.by, seconds: o.seconds, at: o.at,
+            ...(o.kind === "weapon" ? { target: o.target || "", blocked: !!o.blocked } : {}) })),
+        shields: shieldHolders(session),
     };
 }
