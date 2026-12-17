@@ -54,6 +54,7 @@ export function feedEvents(userId: number): FeedEvent[] {
 export function resetFeed(userId: number){
     delete feeds[userId];
     delete seen[userId];
+    delete reads[userId];
 }
 
 function remainingSec(session: TimerUserSession, now = Date.now()): number {
@@ -183,8 +184,31 @@ export function observeState(session: TimerUserSession, now = Date.now()){
     }
 }
 
-// a chat line the schizo prize is reading out (bus "schizoLine", the same line the /mysterybox source gets), so the
-// game can read it in one of its own voices instead. the prize, its clock and what it lets through are the timer's.
+// who reads the schizo prize's chat out loud: the /mysterybox source in the browser's own voice (as it always has),
+// or, when the streamer picks "game" on the connection, hell's slophouse in its local voices. the game only takes
+// over while it's actually reading this feed with its voices connected (it says so on each read); the moment it
+// stops, the browser voice is back on the next line, so a closed game or an offline voice PC never means silence.
+const GAME_READ_FRESH_MS = 15000;
+const reads: { [userId: number]: { at: number, voices: boolean } } = {};
+
+export function markGameRead(userId: number, voices: boolean, now = Date.now()){
+    reads[userId] = { at: now, voices };
+}
+
+export function gameRead(userId: number): { at: number, voices: boolean } | null {
+    return reads[userId] || null;
+}
+
+export function schizoByGame(session: TimerUserSession, now = Date.now()): boolean {
+    const c: any = session && session.connections && session.connections.slophouse;
+    if (!c || c.schizoVoice !== "game")
+        return false;
+    const r = reads[session.userId];
+    return !!(r && r.voices && now - r.at < GAME_READ_FRESH_MS);
+}
+
+// a chat line the schizo prize is reading out (bus "schizoLine", the same line the /mysterybox source would get), so
+// the game can read it in one of its own voices instead — only while the game is the one reading (above). the prize, its clock and what it lets through are the timer's.
 export function observeSchizoLine(session: TimerUserSession, line: any){
     if (!session || !line)
         return;
@@ -192,6 +216,8 @@ export function observeSchizoLine(session: TimerUserSession, line: any){
     if (!text)
         return;
     observeState(session); // a line means it's running: make sure its start went out first
+    if (!schizoByGame(session))
+        return; // the browser voice has this one
     pushFeedEvent(session.userId, { kind: "schizo", text, by: String(line.name || ""), at: Number(line.t) || Date.now() });
 }
 

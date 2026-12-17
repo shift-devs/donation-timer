@@ -428,6 +428,23 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 											Since the server started: {sh.received || 0} received, {sh.duplicates || 0} repeats ignored
 										</Text>
 									)}
+									<HStack justify="space-between">
+										<Text>Schizo prize: read chat in the game's voices</Text>
+										<Switch
+											isChecked={sh.schizoVoice === "game"}
+											onChange={(e) => setConnection(ws, "slophouse", { schizoVoice: e.target.checked ? "game" : "browser" })}
+										/>
+									</HStack>
+									<Text fontSize="xs" color={sh.schizoVoice === "game" ? "subtle" : "faint"}>
+										{sh.schizoVoice !== "game"
+											? "Off: the mystery box source reads it in the browser's own voice, as always."
+											: sh.schizoByGame
+												? "On: Hell's Slophouse is reading it in its Local Voices voices; the browser voice stays quiet."
+												: sh.gameRead && !sh.gameRead.voices && Date.now() - sh.gameRead.at < 15000
+													? "On, but the game's voices aren't connected, so the browser voice is reading it for now."
+													: "On, but the game isn't reading this timer right now, so the browser voice is reading it for now."}
+										{" "}Takes effect from the next line.
+									</Text>
 									<HStack spacing={4}>
 										<Button
 											size="xs"

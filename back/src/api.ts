@@ -27,7 +27,7 @@ import { normalizeDrops, dropView, startDrop, runDropCommand, clearDropQueue } f
 import { logTimerEvent, sendLogPage } from "./log";
 import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
-import { startSlophouseFeed } from "./platforms/slophouseFeed";
+import { startSlophouseFeed, schizoByGame, gameRead } from "./platforms/slophouseFeed";
 import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
@@ -190,6 +190,9 @@ function wsSync(ws: TimerWebSocket) {
                     enabled: !!(curSession.connections.slophouse && curSession.connections.slophouse.enabled),
                     hasKey: !!(curSession.connections.slophouse && curSession.connections.slophouse.secret),
                     key: ws.page === "settings" && curSession.connections.slophouse ? curSession.connections.slophouse.secret : "",
+                    schizoVoice: (curSession.connections.slophouse && curSession.connections.slophouse.schizoVoice) || "browser",
+                    gameRead: gameRead(curSession.userId),
+                    schizoByGame: schizoByGame(curSession),
                     ...slophouseStatus(curSession),
                 },
                 twitchSubs: {
@@ -500,8 +503,13 @@ export function startApi(){
     });
 
     // chat lines for the schizo prize go to the /mysterybox source(s) alone: they're spoken there, and the
-    // dashboard already has the chat itself
+    // dashboard already has the chat itself. when the streamer has hell's slophouse read them (connections →
+    // hell's slophouse → schizo voice) and the game is reading right now, the source stays quiet and the game
+    // speaks instead (slophouseFeed.ts) — one voice per line, never both.
     bus.on("schizoLine", (id: number, payload: any) => {
+        const owner = getUserSession(id);
+        if (owner && schizoByGame(owner))
+            return;
         const clientsArr = Array.from(wss.clients);
         for (let i = 0; i < clientsArr.length; i++){
             const ws = clientsArr[i] as TimerWebSocket;
@@ -679,8 +687,12 @@ export function startApi(){
                             curSession.conTwitchSubs = connectTwitchSubsFor(curSession);
                     } else if (platform === "slophouse") {
                         // { enabled } switches it, { newKey } makes a fresh key (the old one stops working at once),
-                        // { disconnect } forgets the key entirely
+                        // { disconnect } forgets the key entirely, { schizoVoice } picks who reads the schizo prize
                         const prev = normalizeSlophouse(curSession.connections.slophouse);
+                        if (config.schizoVoice === "game" || config.schizoVoice === "browser") {
+                            curSession.connections.slophouse = normalizeSlophouse({ ...prev, schizoVoice: config.schizoVoice });
+                            break;
+                        }
                         if (config.disconnect) {
                             curSession.connections.slophouse = normalizeSlophouse({ seen: prev.seen });
                             break;

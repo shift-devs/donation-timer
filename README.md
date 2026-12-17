@@ -93,11 +93,12 @@ the game versions already out (0.8.0, 0.8.1); no game update is needed:
 Game 0.8.2 and newer can also take the address without `?key=` and the key in the desk's **Timer key** box, and then
 show this timer live on the game's desk and moderator link.
 
-**Schizo prize in game voices (game 0.8.2+).** While a Schizo prize runs, the chat lines it picks are also passed to
-the game, which reads them out in random Local Voices voices instead of the browser's built-in voice. The prize itself
-is unchanged: the timer still decides when it runs, how long, and which lines. To hear only the game voices, set that
-prize's TTS volume to 0 here (Mystery box → the prize). The game skips lines while Local Voices isn't connected, so
-leave the volume up if the game or the voice PC is off.
+**Schizo prize in game voices (game 0.8.2+).** The connection has a switch, **Schizo prize: read chat in the game's
+voices**. Off (the default), the mystery box source reads the prize's chat lines in the browser's own voice, as always.
+On, Hell's Slophouse reads them instead, in random Local Voices voices, and the browser voice stays quiet. Each line is
+spoken by one or the other, never both. If the game isn't reading the timer, or its Local Voices aren't connected, the
+browser voice takes the lines back on its own until they are, so the prize is never silent. The switch works mid-prize,
+from the next line. The prize itself is unchanged: the timer still decides when it runs, for how long, and which lines.
 
 Switching the link off on the timer makes the game hold the time it earns and send it once it's back on. **new key**
 stops the old key at once; paste the new one into the desk.
