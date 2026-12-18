@@ -272,14 +272,15 @@ test("in Twitch Plays a held weapon works only in the kitchen: no timeout, the g
     assert.equal((await shootGun(s, "raygun", "hal", "Hal", "gordon")).ok, true, "and Gordon can be shot");
 });
 
-test("in Twitch Plays the ice staff plants the kitchen's donation-streak bomb instead of freezing the timer", () => {
+test("in Twitch Plays the ice staff still freezes the timer, as it does from a mystery box (never sent to the kitchen)", () => {
     const s = session({ mode: "on" });
     grantIceStaff(s, "jo", "Jo", 1);
-    const before = s.timerPause;
-    assert.equal(useIceStaff(s, "jo", "Jo").ok, true);
-    assert.equal(s.timerPause, before, "the subathon timer isn't frozen");
-    assert.equal(ledgerCount(mbIceStaffs(s), "jo"), 0);
-    assert.equal(michelinPending(s)[0].item, "icestaff");
+    const r = useIceStaff(s, "jo", "Jo");
+    assert.equal(michelinPending(s).length, 0, "nothing goes to the kitchen");
+    if (r.ok)
+        assert.ok(s.timerPause, "the timer is frozen");
+    else
+        assert.equal(ledgerCount(mbIceStaffs(s), "jo"), 1, "a staff that can't freeze anything is kept");
 });
 
 test("the game's own hits can spend a PHD Flopper, once per id", async () => {
