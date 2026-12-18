@@ -271,13 +271,22 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
         const name = cleanText(g.name).slice(0, 25) || login;
         const why = cleanText(g.why).slice(0, 60) || "earned in Hell's Slophouse";
         const held = grantMysteryBox(session, login, name, n, why, "michelin");
-        return { status: 200, body: { ok: true, id, held, command: michelinChatCommand(session) } };
+        const command = michelinChatCommand(session);
+        // (owner 2026-12-17: "it should say in chat when someone wins a box") chat hears about it, not only the game screen
+        chatSay(session, boxWinLine(login, n, why, held, command));
+        return { status: 200, body: { ok: true, id, held, command } };
     }
     const id = cleanText(e.id);
     if (!id)
         return { status: 400, body: { ok: false, error: "say which box (id) and what happened to it (state)" } };
     const r = settleMichelinOpen(session, id, String(e.state || ""), cleanText(e.why));
     return { status: r.ok ? 200 : 400, body: { ...r, id } };
+}
+
+// the chat line for a box the game handed out: who, why, and the command that opens it right now
+export function boxWinLine(login: string, n: number, why: string, held: number, command: string): string {
+    const box = n === 1 ? "a Michelin box" : `${n} Michelin boxes`;
+    return `@${login} won ${box} (${why})! Type !${command} open to use it${held > n ? ` (${held} held)` : ""}.`;
 }
 
 export const SLOPHOUSE_MICHELIN_PATH = "/api/slophouse/michelin";
