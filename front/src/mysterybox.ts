@@ -290,6 +290,9 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
 	{ id: "extra", name: "EXTRA TIME", weight: 1, seconds: 300, blurb: "The crew gets extra subathon time." },
 	{ id: "laxative", name: "LAXATIVE ROUND", weight: 1, seconds: 120, blurb: "Customers bolt for the loo." },
 	{ id: "birth", name: "SURPRISE DELIVERY", weight: 1, seconds: 45, blurb: "Somebody is having a baby. Push!" },
+	// (HenBasket 2026-12-17) Gordon live on network TV: anything stronger than "bitch" is bleeped. Hell's Slophouse 0.8.9+;
+	// an older game refunds the box ("the game has no event called broadcast")
+	{ id: "broadcast", name: "LIVE ON NETWORK TV", weight: 2, seconds: 180, blurb: "Gordon is on network TV. Anything stronger than bitch gets bleeped." },
 	{ id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
 	{ id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
 	{ id: "potato", name: "HOT POTATO", weight: 1, seconds: 60, blurb: "@ a cook to pass it. Hold it at the end and your tips go to whoever started it." },
