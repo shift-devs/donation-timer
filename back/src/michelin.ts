@@ -252,6 +252,17 @@ export function shieldHolders(session: TimerUserSession): { [login: string]: num
     return out;
 }
 
+// (2026-12-19: "wallet doesnt show how many mibs you have") how many unopened michelin boxes each viewer holds here, so the
+// game's !wallet can say it. the same ledger !mb counts from.
+export function michelinHolders(session: TimerUserSession): { [login: string]: number } {
+    const out: { [login: string]: number } = {};
+    const led = (session as any).michelinBoxes || {};
+    for (const k of Object.keys(led).slice(0, 500))
+        if (led[k] && led[k].count > 0)
+            out[k] = Math.trunc(Number(led[k].count) || 0);
+    return out;
+}
+
 // the command chat uses for michelin boxes right now. while they're the ones in play the mystery box is off, so
 // its own command (!mb) opens and counts michelin boxes: nobody has to learn a new one for twitch plays. !mib
 // keeps working all the time.
@@ -270,5 +281,6 @@ export function michelinForGame(session: TimerUserSession, now = Date.now()){
         opens: michelinPending(session).map((o) => ({ id: o.id, kind: o.kind || "box", item: o.item, title: o.title, ...(o.test ? { test: true } : {}), login: o.login, by: o.by, seconds: o.seconds, at: o.at,
             ...(o.kind === "weapon" ? { target: o.target || "", blocked: !!o.blocked } : {}) })),
         shields: shieldHolders(session),
+        boxes: michelinHolders(session),
     };
 }
