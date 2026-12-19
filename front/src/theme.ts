@@ -12,7 +12,7 @@ type StorageManager = NonNullable<ColorModeProviderProps["colorModeManager"]>;
 // whenever somebody previews an overlay in the same browser as the dashboard.
 const OVERLAY_PATHS = [
 	"/widget", "/events", "/fwalert", "/fwactivity", "/subcount", "/subprogress", "/fwprogress",
-	"/text", "/firesale", "/mysterybox", "/raffle", "/boxboard",
+	"/text", "/dayclock", "/firesale", "/mysterybox", "/raffle", "/boxboard",
 ];
 
 function isOverlay(): boolean {

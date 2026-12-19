@@ -18,6 +18,7 @@ const SubCount = lazy(() => import("./pages/SubCount"));
 const SubProgress = lazy(() => import("./pages/SubProgress"));
 const FwProgress = lazy(() => import("./pages/FwProgress"));
 const TextBox = lazy(() => import("./pages/TextBox"));
+const DayClock = lazy(() => import("./pages/DayClock"));
 const Firesale = lazy(() => import("./pages/Firesale"));
 const MysteryBox = lazy(() => import("./pages/MysteryBox"));
 const Raffle = lazy(() => import("./pages/Raffle"));
@@ -42,6 +43,7 @@ const App: React.FC = () => (
 					<Route path='/subprogress' element={<SubProgress />} />
 					<Route path='/fwprogress' element={<FwProgress />} />
 					<Route path='/text' element={<TextBox />} />
+					<Route path='/dayclock' element={<DayClock />} />
 					<Route path='/firesale' element={<Firesale />} />
 					<Route path='/mysterybox' element={<MysteryBox />} />
 					<Route path='/raffle' element={<Raffle />} />
