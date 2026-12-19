@@ -27,11 +27,11 @@ function session(mi: any = {}): TimerUserSession {
 }
 const land = () => new Promise((r) => setTimeout(r, 1300));
 
-test("the item list is always the game's eight events, in its order, keeping what the streamer set", () => {
+test("the item list is always the game's nine events, in its order, keeping what the streamer set", () => {
     const cfg = normalizeMichelinBox({ command: "!MIB", prizes: [{ id: "ray", weight: 4 }, { id: "nuke", weight: 9, seconds: 30, name: "ZAP" }, { id: "bogus", weight: 5 }] });
     assert.deepEqual(cfg.prizes.map((p: any) => p.id), MICHELIN_IDS);
-    assert.deepEqual(MICHELIN_IDS.slice(0, 8), ["nyquil", "cursed", "nice", "buzz", "extra", "laxative", "birth", "broadcast"]);
-    assert.deepEqual(MICHELIN_IDS.slice(8), ["nuke", "timebomb", "potato", "raygun", "thundergun", "fuckyougun", "firstaid", "icestaff", "monkeybomb", "shield"]);
+    assert.deepEqual(MICHELIN_IDS.slice(0, 9), ["nyquil", "cursed", "nice", "buzz", "extra", "laxative", "birth", "broadcast", "swap"]);
+    assert.deepEqual(MICHELIN_IDS.slice(9), ["nuke", "timebomb", "potato", "raygun", "thundergun", "fuckyougun", "firstaid", "icestaff", "monkeybomb", "shield"]);
     const ray = cfg.prizes.find((p: any) => p.id === "nuke");
     assert.ok(!cfg.prizes.some((p: any) => p.id === "ray"), "the old separate ray gun event is gone: a box's ray gun is the shared RAY GUN SHOTS");
     assert.equal(ray.weight, 9);
