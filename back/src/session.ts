@@ -149,7 +149,9 @@ export function loginUser(inObj: Object){
     lvObj.fwProductNames = normalizeFwProductNames(lvObj.fwProductNames);
     lvObj.capSeconds = Math.max(0, Math.trunc(Number(lvObj.capSeconds) || 0)); // 0 = no cap
     lvObj.stopAtZero = Boolean(lvObj.stopAtZero);
-    lvObj.widgetSettings = normalizeWidgetSettings(lvObj.widgetSettings);
+    const widgetSettings = normalizeWidgetSettings(lvObj.widgetSettings);
+    widgetSettings.dayClock.setAt ??= Date.now();
+    lvObj.widgetSettings = widgetSettings;
     lvObj.fwActivity = normalizeFwActivity(lvObj.fwActivity);
     // all-time sub tallies: coerce (pg may hand back strings; a brand-new user has none yet -> 0)
     lvObj.subCountTwitch = Math.max(0, Math.trunc(Number(lvObj.subCountTwitch) || 0));

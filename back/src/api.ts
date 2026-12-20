@@ -20,7 +20,7 @@ import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
 import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor } from "./session";
 import { normalizeFwProductBonuses, normalizeFwProductSounds, normalizeFwProductAlerts, normalizeFwProductBanners, normalizeFwProductShadows, normalizeFwProductNames, displayNameFor, alertsEnabledFor, fetchFourthwallProducts, pushFwActivity, describeError as describeFwError } from "./platforms/fourthwall";
-import { normalizeWidgetSettings } from "./widgetSettings";
+import { normalizeWidgetSettings, patchDayClock } from "./widgetSettings";
 import { normalizeTwitchSubs, twitchSubsReady, startTwitchSubsDeviceAuth, runTwitchSubsDeviceAuth, describeError as describeTwitchSubsError } from "./platforms/twitchSubs";
 import { normalizeTwitchBot, twitchBotReady, appFor, startTwitchBotDeviceAuth, runTwitchBotDeviceAuth, testTwitchBot, forgetTwitchBot, describeError as describeTwitchBotError } from "./platforms/twitchBot";
 import { setEndTime, isStoppedAtZero, timerPauseView, resumeTimer, timeBoostView, endTimeBoost } from "./timer";
@@ -74,6 +74,7 @@ export const PAGE_SYNC_FIELDS: { [page: string]: string[] } = {
     // one text box per source, the one its ?box= names — a source has no use for the other 49, and the words a
     // mod put on one overlay have no business being pushed to every other overlay twice a second
     text: ["textBox"],
+    dayclock: ["dayClock"],
     // the whole run in one field (phase, entrants, winner) plus the look. targeted firesale pushes keep it
     // live between syncs — a 5s force sync would have names turning up long after the chatter typed !enter.
     firesale: ["firesale"],
@@ -238,6 +239,7 @@ function wsSync(ws: TimerWebSocket) {
             // { [offerId]: units sold } powering the /fwprogress sales-progress browser sources
             fwUnitsSold: curSession.fwUnitsSold || {},
             widgetSettings: curSession.widgetSettings || {},
+            dayClock: ws.page === "dayclock" ? curSession.widgetSettings?.dayClock : undefined,
             // live snapshot of who is subscribed right now (falls as subs lapse), separate from the all-time
             // tallies below. ok=false means the number is stale — the sources show a dash rather than a lie.
             activeSubs: {
@@ -329,7 +331,8 @@ async function wsLogin(ws: TimerWebSocket, accessToken: string){
             stopAtZero: USER_TABLE.stopAtZero.defaultValue,
             ignoreAnon: USER_TABLE.ignoreAnon.defaultValue,
             rates: DEFAULT_RATES,
-            connections: { twitch: { channel: userName }, streamlabs: { token: "" } }
+            connections: { twitch: { channel: userName }, streamlabs: { token: "" } },
+            widgetSettings: normalizeWidgetSettings({ dayClock: { setAt: Date.now() } }),
         }
         await dbCreate(newUser);
         loginUser(newUser);
@@ -1099,12 +1102,19 @@ export function startApi(){
                     curSession.fwProductNames = normalizeFwProductNames(jData.names);
                     break;
                 case "setWidgetSettings": {
-                    // merged onto what's already stored, so a client can push one field without having to
-                    // resend the others (the normalizer would otherwise reset the omitted ones to defaults)
-                    const patch = jData.settings && typeof jData.settings === "object" && !Array.isArray(jData.settings)
+                    const { dayClock = null, ...patch } = jData.settings && typeof jData.settings === "object" && !Array.isArray(jData.settings)
                         ? jData.settings
                         : {};
                     curSession.widgetSettings = normalizeWidgetSettings({ ...(curSession.widgetSettings || {}), ...patch });
+                    // the day clock: a day edit re-anchors it at the server's clock (patchDayClock); saved with the
+                    // rest of the session on the next periodic write, like every other setting
+                    if (dayClock && typeof dayClock === "object" && !Array.isArray(dayClock)) {
+                        curSession.widgetSettings = { ...curSession.widgetSettings, dayClock: patchDayClock(curSession.widgetSettings?.dayClock, dayClock, Date.now()) };
+                        emitSync(id);
+                        if (ws.readyState === WebSocket.OPEN)
+                            ws.send(JSON.stringify({ dayClockSaved: true }));
+                        return;
+                    }
                     break;
                 }
                 case "setTwitchBot": {

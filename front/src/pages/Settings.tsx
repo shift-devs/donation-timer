@@ -11,6 +11,7 @@ import Events from "./Settings/Events";
 import FourthwallProducts from "./Settings/FourthwallProducts";
 import SubCounts from "./Settings/SubCounts";
 import TextBoxes from "./Settings/TextBoxes";
+import DayClock from "./Settings/DayClock";
 import Firesale from "./Settings/Firesale";
 import Raffle from "./Settings/Raffle";
 import Drops from "./Settings/Drops";
@@ -29,6 +30,7 @@ import {
 	TabPanels,
 	Tab,
 	TabPanel,
+	useToast,
 } from "@chakra-ui/react";
 
 const WS_URL = consts.WS_URL;
@@ -50,6 +52,7 @@ ActivePanel.displayName = "ActivePanel";
 
 const Settings: React.FC = () => {
 	const token = localStorage.getItem("identity");
+	const toast = useToast();
 	const [settings, setSettings] = useState({ slStatus: false });
 	const [endTime, setEndTime] = useState(0);
 	const [fetched, setFetched] = useState(false);
@@ -62,6 +65,7 @@ const Settings: React.FC = () => {
 	const [quickRevive, setQuickRevive] = useState<any>(null);
 	const [fwProducts, setFwProducts] = useState<any[] | null>(null);
 	const [fwProductsError, setFwProductsError] = useState("");
+	const [dayClockSave, setDayClockSave] = useState<{ saved: boolean } | null>(null);
 	const logLoadingRef = useRef(false);
 	const logRequestedRef = useRef(false);
 	const fwProductsRequestedRef = useRef(false);
@@ -109,6 +113,13 @@ const Settings: React.FC = () => {
 
 		ws.onmessage = (event: any) => {
 			const response = JSON.parse(event.data);
+
+			if ("dayClockSaved" in response) {
+				setDayClockSave({ saved: response.dayClockSaved });
+				if (!response.dayClockSaved)
+					toast({ title: "Couldn’t save Day Clock settings", status: "error", duration: 3000 });
+				return;
+			}
 
 			if ("logPage" in response) {
 				logLoadingRef.current = false;
@@ -279,7 +290,7 @@ const Settings: React.FC = () => {
 					minH={0}
 					overflow='hidden'
 				>
-					<TabList>
+					<TabList overflowX='auto' flexShrink={0}>
 						<Tab>Time Per Action</Tab>
 						<Tab>Events</Tab>
 						<Tab>Connections</Tab>
@@ -298,6 +309,7 @@ const Settings: React.FC = () => {
 						<Tab>Box Board</Tab>
 						<Tab>Permissions</Tab>
 						<Tab>Giveaways</Tab>
+						<Tab>Day Clock</Tab>
 						<Tab>Settings</Tab>
 					</TabList>
 					<TabPanels flex='1' overflowY='auto' minH={0}>
@@ -362,7 +374,14 @@ const Settings: React.FC = () => {
 							<ActivePanel active={tabIndex === 17}><Giveaways ws={ws} settings={settings} /></ActivePanel>
 						</TabPanel>
 						<TabPanel>
-							<ActivePanel active={tabIndex === 18}><Controls ws={ws} token={token} settings={settings} /></ActivePanel>
+							<ActivePanel active={tabIndex === 18}>
+								{(settings as any).widgetSettings?.dayClock && (
+									<DayClock ws={ws} token={token} settings={(settings as any).widgetSettings.dayClock} active={tabIndex === 18} saveResult={dayClockSave} />
+								)}
+							</ActivePanel>
+						</TabPanel>
+						<TabPanel>
+							<ActivePanel active={tabIndex === 19}><Controls ws={ws} token={token} settings={settings} /></ActivePanel>
 						</TabPanel>
 					</TabPanels>
 				</Tabs>
