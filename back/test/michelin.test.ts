@@ -327,3 +327,10 @@ test("(2026-12-17) Buzz sells space coke on the reel, even over an old saved WIR
     s.michelinPending = [{ id: "m2", item: "buzz", title: "BUZZ", login: "x", by: "X", seconds: 150, at: Date.now() }] as any;
     assert.match(openBlockedBy(s, "michelin"), /hasn't reached the kitchen yet/);
 });
+
+// (2026-12-19: "wallet doesnt show how many mibs you have") the game is told how many michelin boxes each viewer holds
+test("the game reads each viewer's unopened michelin box count", () => {
+    const s = session({ mode: "on" });
+    (s as any).michelinBoxes = { ann: { name: "Ann", count: 3 }, bob: { name: "Bob", count: 0 } };
+    assert.deepEqual(michelinForGame(s).boxes, { ann: 3 }, "only viewers who hold one");
+});
