@@ -26,6 +26,7 @@ import { Ledger, ledgerKey, ledgerCount, ledgerGrant, ledgerRename, normalizeLed
 import { setTextBoxText } from "./textBoxes";
 import { recordGiveawayWin, giveawayName } from "./giveaways";
 import { MB_ACTIONS, mbPermission } from "./chatPermissions";
+import { schizoStarted } from "./platforms/localVoices";
 import { testTimerEvent } from "./scheduler";
 import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
@@ -1680,6 +1681,7 @@ export function startSchizo(session: TimerUserSession, effect: any, name: string
         sayNames: !!effect.sayNames,
     };
     emitTerminal(session.userId, `SCHIZO — chat is being read aloud for ${sayTime(Math.round((until - now) / 1000))} (${session.schizo.name}).`, true);
+    void schizoStarted(session).catch((err) => reportError(session.userId, "checking Local Voices for a schizo prize", err));
     pushMysteryBox(session);
     const t = slots(session.userId);
     clearTimeout(t.schizo);
