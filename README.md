@@ -71,10 +71,10 @@ The root `compose.yaml` just includes `docker/dev.yml`, so it's the same stack a
 The schizo prize can read chat in Local Voices (the TTS app on the voice PC, the one bits/tips/resub TTS already goes
 through) instead of the mystery box source's built-in browser voice. Every stream, not only Hell's Slophouse nights.
 
-1. On the voice PC, open the Local Voices dashboard and copy the game link from its "Slopscape 2 game link" box
-   (`http://<pc>:7861/#k=...`).
-2. On the timer: Settings → Connections → **Local Voices (schizo prize)**, paste it, **Connect**. It shows how many
-   Chatterbox voices it found.
+1. On the Local Voices dashboard, press **Pair a game** in the "Slopscape 2 game link" box. It shows a 6-digit code
+   (lasts 5 minutes, works once).
+2. On the timer: Settings → Connections → **Local Voices (schizo prize)**, type the code, **Pair**. It shows how many
+   Chatterbox voices it found. (Or copy the link from the same box, `http://<pc>:7861/#k=...`, paste it, **Connect**.)
 3. **Read the schizo prize in Local Voices** is the switch. It can be flipped mid-prize, from the next line.
 
 While it's on, each line goes to Local Voices' game TTS queue in a random Chatterbox voice (never trained, Tacotron,
@@ -83,7 +83,9 @@ waits there at a time; if chat is faster than the voice, the newest two are kept
 has no Chatterbox voices switched on, or won't take a line, that line and the next ones go to the browser voice until
 a check (every minute, or **check again**) finds it working, so the prize is never silent and no line is read twice.
 The prize itself (when it runs, for how long, which lines) is unchanged. The timer machine has to be able to reach the
-voice PC on port 7861 (or use Local Voices' internet link from its dashboard instead).
+voice PC on port 7861; if it can't, pairing by code uses Local Voices' internet address instead. That address changes
+when Local Voices restarts, and the timer finds the new one by itself (paired by code only, not with a pasted link).
+Emoji-only lines are skipped. When a prize starts in the browser voice, the dashboard's terminal says why.
 
 ## Michelin boxes (Hell's Slophouse's Twitch Plays)
 

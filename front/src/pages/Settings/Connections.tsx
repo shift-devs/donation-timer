@@ -149,6 +149,25 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const lv = conns.localvoices || {};
 	const lvSet = !!lv.url;
 	const [lvLink, setLvLink] = useState("");
+	const [lvCode, setLvCode] = useState("");
+	const pairLv = () => { setConnection(ws, "localvoices", { pair: lvCode }); setLvCode(""); };
+	// shown until it's connected, and again if it stops working (pairing again fixes a changed key)
+	const lvPair = (
+		<>
+			<Text fontSize="sm">
+				On the Local Voices dashboard, press <b>Pair a game</b> (in the "Slopscape 2 game link" box) and type the 6-digit code here.
+			</Text>
+			<HStack>
+				<Input size="sm" maxW="140px" inputMode="numeric" autoComplete="off" maxLength={7} placeholder="123456" aria-label="6-digit code from Local Voices" value={lvCode}
+					onChange={(e) => setLvCode(e.target.value.replace(/[^\d ]/g, ""))}
+					onKeyDown={(e) => { if (e.key === "Enter" && lvCode.replace(/\D/g, "").length === 6 && !lv.pairing) pairLv(); }} />
+				<Button size="sm" colorScheme="purple" isLoading={!!lv.pairing} loadingText="Pairing" isDisabled={lvCode.replace(/\D/g, "").length !== 6} onClick={pairLv}>
+					Pair
+				</Button>
+			</HStack>
+			<ErrorBox show={!!lv.pairError} text={lv.pairError || ""} />
+		</>
+	);
 	const toast = useToast();
 	const copy = (text: string, what: string) => {
 		copyText(text).then((ok) =>
@@ -483,9 +502,10 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 							</Text>
 							{!lvSet ? (
 								<>
+									{lvPair}
 									<Text fontSize="xs" color="subtle">
-										On the voice PC, open the Local Voices dashboard and copy the game link from its
-										"Slopscape 2 game link" box (it looks like http://&lt;pc&gt;:7861/#k=...). Paste it here.
+										Or paste the link: on the voice PC, copy it from the same box (it looks like
+										http://&lt;pc&gt;:7861/#k=...).
 									</Text>
 									<HStack>
 										<Input size="sm" type="password" placeholder="http://<pc>:7861/#k=..." value={lvLink} onChange={(e) => setLvLink(e.target.value)} />
@@ -493,6 +513,7 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 											Connect
 										</Button>
 									</HStack>
+									<ErrorBox show={!!lv.error} text={lv.error || ""} />
 								</>
 							) : (
 								<>
@@ -513,6 +534,7 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 										{lv.checkedAt ? `, checked ${ago(lv.checkedAt)}` : ""}
 									</Text>
 									<ErrorBox show={!!lv.error} text={lv.error || ""} />
+									{!!lv.error && lvPair}
 									{lv.last && (
 										<Text fontSize="xs" color="subtle">
 											Last line: {lv.last.by || "chat"} in {lv.last.voice}, {ago(lv.last.at)}

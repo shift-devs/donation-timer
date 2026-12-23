@@ -30,7 +30,7 @@ import { logTimerEvent, sendLogPage } from "./log";
 import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
 import { startSlophouseFeed } from "./platforms/slophouseFeed";
-import { normalizeLocalVoices, parseLocalVoicesLink, localVoicesStatus, checkLocalVoices, schizoByLocalVoices, speakSchizoLocal, startLocalVoicesChecks, resetLocalVoices } from "./platforms/localVoices";
+import { normalizeLocalVoices, parseLocalVoicesLink, localVoicesStatus, checkLocalVoices, schizoByLocalVoices, speakSchizoLocal, startLocalVoicesChecks, resetLocalVoices, pairLocalVoices } from "./platforms/localVoices";
 import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
@@ -753,8 +753,8 @@ export function startApi(){
                         const st = slophouseStatus(curSession);
                         st.lastError = "";
                     } else if (platform === "localvoices") {
-                        // { link } sets where it is (the game link from its dashboard), { schizo } switches reading
-                        // the schizo prize there, { check } looks again, { disconnect } forgets it
+                        // { pair } trades the 6-digit code its dashboard shows for the link, { link } sets where it is
+                        // (the game link from its dashboard), { schizo } switches reading the schizo prize there, { check } looks again, { disconnect } forgets it
                         const prev = normalizeLocalVoices(curSession.connections.localvoices);
                         const lvSession = curSession;
                         const recheck = () => checkLocalVoices(lvSession).then(() => emitSync(lvSession.userId), () => {});
@@ -763,13 +763,17 @@ export function startApi(){
                             resetLocalVoices(curSession.userId);
                             break;
                         }
+                        if (typeof config.pair === "string") {
+                            void pairLocalVoices(lvSession, config.pair, () => emitSync(lvSession.userId));
+                            break;
+                        }
                         if (typeof config.link === "string") {
                             const parsed = parseLocalVoicesLink(config.link);
                             if (!parsed) {
                                 Object.assign(localVoicesStatus(curSession), { ok: false, error: "That isn't a Local Voices game link (it looks like http://<pc>:7861/#k=...)" });
                                 break;
                             }
-                            curSession.connections.localvoices = normalizeLocalVoices({ ...prev, ...parsed, schizo: prev.url ? prev.schizo : true });
+                            curSession.connections.localvoices = normalizeLocalVoices({ ...parsed, schizo: prev.url ? prev.schizo : true });
                             void recheck();
                             break;
                         }
