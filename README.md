@@ -93,7 +93,7 @@ A third box next to the mystery box and the wonder box (Settings → **Michelin 
 **/mysterybox** source with the same reel, in a kitchen look (Michelin stars, a checked rail, plate tiles), and has its
 own wallet and its own chat command, `!mib` (`!mib open`, and `!mib` or `!mib count` for what you hold; mods get give / take / stop / test, and the
 Terminal takes `mib …`). Its items are Hell's Slophouse's kitchen events: Nyquil Gordon, Cursed Recipe, Nice Gordon,
-Buzz Lightyear: Wired, Ray Gun, Extra Time, Laxative Round and Surprise Delivery. Each has a rarity, a switch, a length
+Buzz Lightyear: Wired, Ray Gun, Extra Time, Laxative Round, Surprise Delivery and more. Each has a rarity, a switch, a length
 (for Extra Time, how much time it adds), a name, a line under the name, art and a sound, all on the tab.
 
 - **Which boxes are on.** While the game says its kitchen is open (the stream is in Twitch Plays), Michelin boxes are on and

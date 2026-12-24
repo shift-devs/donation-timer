@@ -41,6 +41,12 @@ export const MICHELIN_ITEMS: MichelinItem[] = [
     // (2026-12-18) Head Chef Swap: the opener runs the pass and Gordon cooks for them, paying their last 15 min of tips in 5.
     // Hell's Slophouse 0.8.10+; an older game refunds the box ("the game has no event called swap")
     { id: "swap", name: "HEAD CHEF SWAP", weight: 2, seconds: 300, blurb: "The opener runs the pass. Gordon cooks for them and pays them their last 15 minutes of tips." },
+    // Hell's Slophouse 0.9.9+; an older game refunds the box
+    { id: "purge", name: "THE PURGE", weight: 2, seconds: 90, blurb: "All crime is legal. !steal <name>" },
+    { id: "poison", name: "POISONED PLATE", weight: 2, seconds: 150, blurb: "One of the next six plates is poisoned." },
+    { id: "hostage", name: "HOSTAGE", weight: 2, seconds: 120, blurb: "Cook his dinner or he shoots a customer." },
+    { id: "twogordons", name: "TWO GORDONS", weight: 2, seconds: 150, blurb: "They fight. Chat picks who stays." },
+    { id: "special", name: "SPECIAL OF THE DAY", weight: 2, seconds: 120, blurb: "A customer is missing. Who is on the menu?" },
     // the timer's own prizes, kitchen versions (SHiFT: "this is also how we get mystery box weapons usable on hells kitchen")
     { id: "nuke", name: "NUKE", weight: 1, seconds: 60, blurb: "Every other cook's order tips go to the opener." },
     { id: "timebomb", name: "TIME BOMB", weight: 1, seconds: 25, blurb: "Every donation resets the fuse. Let it blow and the line goes up." },
