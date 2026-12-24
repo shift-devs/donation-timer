@@ -68,9 +68,9 @@ export const DEFAULT_MICHELINBOX = {
     allowOpening: true,
     cooldownSec: 0,
     command: "mib",
-    // gifted subs earn michelin boxes while they're on, and NOTHING the rest of the time: this replaces the mystery
-    // box's "gifted subs earn boxes" (SHiFT: "completely disable mystery box gifts"). how many subs make a box, and
-    // whether it's one gift or a running tally, is still set on the mystery box tab.
+    // gifted subs earn michelin boxes while they're on, in place of mystery boxes. the rest of the time they earn
+    // mystery boxes as the mystery box tab says. how many subs make a box, and whether it's one gift or a running
+    // tally, is set on that tab for both.
     giftSubs: true,
     // blank = the mystery box's spin music
     music: "",

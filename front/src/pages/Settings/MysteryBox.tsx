@@ -57,7 +57,7 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 	const send = useCallback((next: any) => setMysteryBoxSettings(ws, next), [ws]);
 	const { draft, patch } = useSyncedDraft(settings.mysteryBoxSettings, canonMysteryBox, send);
 	const onTest = useCallback((id: string) => testMysteryBox(ws, id, "mystery"), [ws]);
-	// the michelin box's gift switch takes gifted subs over (they earn michelin boxes in twitch plays, nothing else)
+	// the michelin box's gift switch takes gifted subs over while twitch plays is on
 	const miGifts = (() => { const m = canonMichelinBox(settings.michelinBoxSettings); return m.enabled && m.giftSubs; })();
 	const [giveName, setGiveName] = useState("");
 	const [giveCount, setGiveCount] = useState(1);
@@ -729,14 +729,14 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 				<Box borderWidth="1px" borderRadius="md" p={3}>
 					{miGifts && (
 						<Text fontSize="sm" color="orange.300" mb={2}>
-							Gifted subs earn <b>Michelin boxes</b> during Twitch Plays and no box the rest of the time (Michelin Box
-							tab), so the switch below does nothing for now. The count per box and the mode here still apply.
+							During Twitch Plays, gifted subs earn <b>Michelin boxes</b> instead (Michelin Box tab). The switch below is
+							for the rest of the time. The count per box and the mode apply to both.
 						</Text>
 					)}
 					<HStack spacing={2} mb={draft.giftSubsEnabled || miGifts ? 2 : 0}>
-						<Switch isChecked={draft.giftSubsEnabled} isDisabled={miGifts} onChange={(e) => patch({ giftSubsEnabled: e.target.checked })} />
+						<Switch isChecked={draft.giftSubsEnabled} onChange={(e) => patch({ giftSubsEnabled: e.target.checked })} />
 						<Text fontSize="sm" fontWeight="bold">Gifted subs</Text>
-						{!draft.giftSubsEnabled && !miGifts && <Badge>OFF</Badge>}
+						{!draft.giftSubsEnabled && <Badge>OFF</Badge>}
 					</HStack>
 					{(draft.giftSubsEnabled || miGifts) && (<>
 						<HStack spacing={2} wrap="wrap" mb={2}>

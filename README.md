@@ -106,9 +106,9 @@ Buzz Lightyear: Wired, Ray Gun, Extra Time, Laxative Round and Surprise Delivery
   box goes back to the opener's wallet and the bot says so. One box goes to the kitchen at a time.
 - **What earns one.** The game's own box rewards (a perfect plate, the episode MVP, the break's top helper, `!mib buy` with
   game credit) put a box in the viewer's wallet here. Raffles, drops, box games and timed events can pay Michelin boxes:
-  pick it as their box kind. **Gifted subs** earn Michelin boxes during Twitch Plays and *no box* the rest of the time.
-  This replaces the mystery box's gifted-sub boxes; the subs per box and the batch/cumulative mode stay on the Mystery Box
-  tab. Switch it off on the Michelin Box tab and gifted subs earn mystery boxes as before.
+  pick it as their box kind. **Gifted subs** earn Michelin boxes during Twitch Plays and mystery
+  boxes the rest of the time; the subs per box, the batch/cumulative mode and the mystery box's own gift switch stay on
+  the Mystery Box tab. Switch it off on the Michelin Box tab and they earn mystery boxes during Twitch Plays too.
 - **Weapons.** The box can also land on the timer's own prizes. **Weapon items** (ray gun shots, thunder gun, fuck you gun,
   first aid, ice staff, monkey bomb, PHD Flopper) give charges into the *same* stock the mystery box fills. **Event
   items** (nuke, time bomb, hot potato) run in the kitchen. During Twitch Plays every held weapon works **only in the

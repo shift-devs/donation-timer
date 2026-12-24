@@ -166,16 +166,23 @@ test("the game's own box triggers land in the timer's wallet, once per id; switc
     }
 });
 
-test("gifted subs earn Michelin boxes in Twitch Plays and nothing otherwise; with the switch off, mystery boxes as before", () => {
+test("gifted subs earn Michelin boxes in Twitch Plays and mystery boxes otherwise, never both", () => {
     const gift = (n: number) => ({ platform: "twitch", kind: "sub", gifted: true, gifter: "Dee", count: n } as any);
     const s = session();
     creditGiftedSubs(s, gift(10));
-    assert.equal(boxCount(s, "dee"), 0, "no mystery boxes for gifts any more");
+    assert.equal(boxCount(s, "dee"), 2, "mystery boxes outside twitch plays");
     assert.equal(boxCount(s, "dee", "michelin"), 0, "and no michelin boxes outside twitch plays");
     noteGameOpen(s, "1");
     creditGiftedSubs(s, gift(10));
     assert.equal(boxCount(s, "dee", "michelin"), 2);
-    assert.equal(boxCount(s, "dee"), 0);
+    assert.equal(boxCount(s, "dee"), 2, "no mystery boxes on top while the kitchen is open");
+    const noGifts = session();
+    noGifts.mysteryBoxSettings.giftSubsEnabled = false;
+    creditGiftedSubs(noGifts, gift(10));
+    assert.equal(boxCount(noGifts, "dee"), 0, "the mystery box's own gift switch still counts");
+    noteGameOpen(noGifts, "1");
+    creditGiftedSubs(noGifts, gift(10));
+    assert.equal(boxCount(noGifts, "dee", "michelin"), 2);
     const old = session({ giftSubs: false });
     creditGiftedSubs(old, gift(10));
     assert.equal(boxCount(old, "dee"), 2);

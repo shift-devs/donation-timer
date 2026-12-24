@@ -221,9 +221,9 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 				<HStack spacing={2}>
 					<Switch isChecked={draft.giftSubs} isDisabled={!draft.enabled} onChange={(e) => patch({ giftSubs: e.target.checked })} />
 					<Text fontSize="sm">
-						Gifted subs earn Michelin boxes during Twitch Plays, and <b>no box at all</b> the rest of the time
+						Gifted subs earn Michelin boxes during Twitch Plays, and mystery boxes the rest of the time
 						(every {mb.giftSubsPerBox || 25} gifted subs, {mb.giftSubsMode === "cumulative" ? "added up per gifter" : "in one gift"}
-						{" "}— set on the Mystery Box tab). Off: gifted subs earn mystery boxes as the Mystery Box tab says.
+						{" "}— set on the Mystery Box tab). Off: they earn mystery boxes during Twitch Plays too.
 					</Text>
 				</HStack>
 				<HStack spacing={2} wrap="wrap">
