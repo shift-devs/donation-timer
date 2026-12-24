@@ -770,12 +770,12 @@ export function mbGiftProgress(session: TimerUserSession): Ledger {
 
 export function creditGiftedSubs(session: TimerUserSession, event: TimerEvent){
     const cfg = mbSettings(session);
-    // with the michelin box's gift switch on, gifted subs earn MICHELIN boxes while the kitchen is open and nothing
-    // the rest of the time: they stop earning mystery boxes altogether. the count per box and the mode are still
-    // the mystery box's settings.
+    // with the michelin box's gift switch on, gifted subs earn MICHELIN boxes while the kitchen is open. the rest of
+    // the time they earn mystery boxes, if the mystery box's own gift switch is on. never both. the count per box and
+    // the mode are the mystery box's settings either way.
     const mi = miSettings(session);
-    const kind: BoxKind = mi.enabled && mi.giftSubs ? "michelin" : "mystery";
-    if (kind === "michelin" ? !michelinLive(session) : !cfg.enabled || !cfg.giftSubsEnabled)
+    const kind: BoxKind = mi.giftSubs && michelinLive(session) ? "michelin" : "mystery";
+    if (kind === "mystery" && (!cfg.enabled || !cfg.giftSubsEnabled))
         return;
     if (event.manual || !event.gifted || event.anonymous)
         return;
