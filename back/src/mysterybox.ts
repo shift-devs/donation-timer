@@ -3235,8 +3235,7 @@ export function useIceStaff(session: TimerUserSession, login: any, displayName: 
     if (!key)
         return { ok: false, message: "" };
     const prize = mbSettings(session).prizes.find((p: any) => p.effect && p.effect.kind === "icestaff" && p.effect.seconds > 0);
-    if (michelinLive(session))   // the kitchen's version: a donation-streak bomb on the pass, with the prize's fuse
-        return kitchenWeapon(session, "icestaff", key, who, "", ledgerCount(mbIceStaffs(session), key), () => grantIceStaff(session, key, who, -1), prize ? prize.effect.seconds : 0);
+    // Freezes the timer during Twitch Plays too, instead of becoming the kitchen's donation-streak bomb
     if (ledgerCount(mbIceStaffs(session), key) < 1)
         return { ok: false, message: `@${who} you have no ice staff uses.` };
     const name = (prize && prize.name) || "Ice Staff";
