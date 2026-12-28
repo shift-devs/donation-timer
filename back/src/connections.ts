@@ -2,6 +2,7 @@ import { normalizeTwitchSubs } from "./platforms/twitchSubs";
 import { normalizeTwitchBot } from "./platforms/twitchBot";
 import { normalizeSlophouse } from "./platforms/slophouse";
 import { normalizeLocalVoices } from "./platforms/localVoices";
+import { normalizeFwMessages } from "./platforms/fwMessages";
 import { normalizeKickPoints } from "./platforms/kickPoints";
 
 // per-platform connection config (what to watch). twitch channel defaults to the login name.
@@ -18,6 +19,9 @@ export function normalizeConnections(raw: any, name: string, slToken: string){
             username: typeof f.username === "string" ? f.username : "",
             password: typeof f.password === "string" ? f.password : "",
         },
+        // reading out the message a buyer leaves at checkout (see platforms/fwMessages.ts): the switch, and the
+        // orders already dealt with
+        fwMessages: normalizeFwMessages(c.fwMessages),
         // the broadcaster's own twitch app + the refresh token from their one-time authorize, used to poll
         // their live active-sub count and sub points (see platforms/twitchSubs.ts)
         twitchSubs: normalizeTwitchSubs(c.twitchSubs),

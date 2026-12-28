@@ -31,7 +31,7 @@ import { testTimerEvent } from "./scheduler";
 import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
 import { makeEquation } from "./algebra";
-import { miSettings, michelinLive, michelinChatCommand, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
+import { miSettings, michelinLive, gameOnTv, michelinChatCommand, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
 import { ledgerKey as loginKey } from "./ledger";
 import { DEFAULT_QUICK_REVIVE, normalizeQuickRevive, isReviving, startQuickRevive, endQuickRevive, startChallenge, sayTime, randomChatter, setBoxPayer, shotLanded } from "./quickRevive";
 
@@ -3386,7 +3386,8 @@ export function remindUnopened(session: TimerUserSession, login: string, display
     const kitchen = michelinLive(session);
     const n = cfg.allowOpening && !kitchen ? boxCount(session, key) : 0;
     const w = wcfg.enabled && wcfg.allowOpening && !kitchen ? boxCount(session, key, "wonder") : 0;
-    const m = kitchen && mi.allowOpening ? boxCount(session, key, "michelin") : 0;
+    // nothing happens in the kitchen while the game shows videos, so nobody is told to send a box there
+    const m = kitchen && mi.allowOpening && !gameOnTv(session) ? boxCount(session, key, "michelin") : 0;
     const doubles = ledgerCount(mbDoubleTime(session), key);
     if (n < 1 && w < 1 && m < 1 && doubles < 1)
         return;

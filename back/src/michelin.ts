@@ -159,14 +159,15 @@ export function miSettings(session: TimerUserSession): any {
 
 // the game reads every ~3 s while its link is live; a minute and a half of silence means it isn't there
 export const GAME_FRESH_MS = 90 * 1000;
-const gameSeen: { [userId: number]: { open: boolean, at: number, version: string } } = {};
+const gameSeen: { [userId: number]: { open: boolean, at: number, version: string, tv: boolean } } = {};
 
 // the game's read said its kitchen is open (or closed). an old game that doesn't say leaves this alone.
-export function noteGameOpen(session: TimerUserSession, open: any, version?: any, now = Date.now()){
+// tv: the game is showing videos (SlopTV or the clip show) and the kitchen stands still behind them
+export function noteGameOpen(session: TimerUserSession, open: any, version?: any, now = Date.now(), tv?: any){
     if (open === undefined || open === null || open === "")
         return;
     const was = michelinLive(session, now);
-    gameSeen[session.userId] = { open: open === true || open === "1" || open === "true", at: now, version: str(version, 20) };
+    gameSeen[session.userId] = { open: open === true || open === "1" || open === "true", at: now, version: str(version, 20), tv: tv === true || tv === "1" || tv === "true" };
     return was !== michelinLive(session, now);
 }
 
@@ -175,6 +176,11 @@ export function gameOpenView(session: TimerUserSession, now = Date.now()): { kno
     if (!g || now - g.at >= GAME_FRESH_MS)
         return { known: false, open: false, at: g ? g.at : 0, version: g ? g.version : "" };
     return { known: true, open: g.open, at: g.at, version: g.version };
+}
+
+// is the game showing videos instead of the kitchen? (it says so on every read; silence counts as no)
+export function gameOnTv(session: TimerUserSession, now = Date.now()): boolean {
+    return gameOpenView(session, now).known && gameSeen[session.userId].tv;
 }
 
 // are michelin boxes the ones in play right now (and mystery/wonder boxes off)?
