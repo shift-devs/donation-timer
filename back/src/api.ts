@@ -18,7 +18,8 @@ import { BoxKind, expireMichelinOpens } from "./mysterybox";
 import { normalizeMichelinBox, michelinLive, gameOpenView, michelinPending } from "./michelin";
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
-import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor } from "./session";
+import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor, connectKickPointsFor } from "./session";
+import { setKickPoints, kickPointsReady, kickPointsView } from "./platforms/kickPoints";
 import { normalizeFwProductBonuses, normalizeFwProductSounds, normalizeFwProductAlerts, normalizeFwProductBanners, normalizeFwProductShadows, normalizeFwProductNames, displayNameFor, alertsEnabledFor, fetchFourthwallProducts, pushFwActivity, describeError as describeFwError } from "./platforms/fourthwall";
 import { normalizeWidgetSettings, patchDayClock } from "./widgetSettings";
 import { normalizeTwitchSubs, twitchSubsReady, startTwitchSubsDeviceAuth, runTwitchSubsDeviceAuth, describeError as describeTwitchSubsError } from "./platforms/twitchSubs";
@@ -208,6 +209,8 @@ function wsSync(ws: TimerWebSocket) {
                     active: schizoByLocalVoices(curSession),
                     ...localVoicesStatus(curSession),
                 },
+                // kick channel point rewards that add time (platforms/kickPoints.ts)
+                kickPoints: kickPointsView(curSession, ws.page === "settings"),
                 twitchSubs: {
                     // credentials pasted, but the one-time authorize may still be outstanding — the ui needs
                     // to tell those two states apart to know which step to show
@@ -736,6 +739,13 @@ export function startApi(){
                         });
                         if (twitchSubsReady(curSession))
                             curSession.conTwitchSubs = connectTwitchSubsFor(curSession);
+                    } else if (platform === "kickpoints") {
+                        const kpSession = curSession;
+                        void setKickPoints(kpSession, config, () => {
+                            if (kpSession.conKickPoints)
+                                kpSession.conKickPoints.disconnect();
+                            kpSession.conKickPoints = !kpSession.loggedOut && kickPointsReady(kpSession) ? connectKickPointsFor(kpSession) : undefined;
+                        });
                     } else if (platform === "slophouse") {
                         // { enabled } switches it, { newKey } makes a fresh key (the old one stops working at once),
                         // { disconnect } forgets the key entirely
