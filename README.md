@@ -89,6 +89,9 @@ Redeeming a Kick channel point reward can add time by itself (Settings → Conne
 - Kick only lets an app accept redemptions of rewards the same app created. For a reward made on Kick's own site the time
   is still added, but the redemption stays in Kick's request queue unless the reward is set to skip it. While the timer
   is stopped at zero nothing is accepted, so those can be refunded.
+- Everything is logged in `back/kick-redemptions.log` (one JSON object per line; **download log** on the tab saves a copy):
+  when each redemption was made and by whom, whether it was waiting in Kick's queue or already accepted, the timer before
+  and after, why one didn't count, accepts, settings changes and outages. No keys or tokens are in it.
 
 ## Local Voices (the schizo prize's voice)
 

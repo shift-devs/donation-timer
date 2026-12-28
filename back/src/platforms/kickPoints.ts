@@ -7,6 +7,7 @@ import { isStoppedAtZero } from "../timer";
 import { dbUpdate } from "../db";
 import { whSend } from "../notify";
 import { diag } from "../diag";
+import { kickLog } from "./kickLog";
 
 // kick channel point rewards that add time: the streamer picks which of the channel's rewards count and what each
 // is worth, and a redemption of one puts that time on the clock.
@@ -134,6 +135,7 @@ type Runtime = {
     acceptAfter: number
     acceptError: string
     names: { [userId: string]: string }
+    skipped: Set<string>  // redemptions already logged as not counting, so each is only logged once
     last?: { by: string, title: string, seconds: number, at: number }
 };
 const runtimes: { [userId: number]: Runtime } = {};
@@ -141,7 +143,7 @@ const runtimes: { [userId: number]: Runtime } = {};
 function rtOf(session: TimerUserSession): Runtime {
     return runtimes[session.userId] || (runtimes[session.userId] = {
         token: "", tokenUntil: 0, finishing: false, clockOffset: 0, ok: false, error: "", lastOkAt: 0,
-        list: [], canManage: {}, acceptTries: {}, acceptAfter: 0, acceptError: "", names: {},
+        list: [], canManage: {}, acceptTries: {}, acceptAfter: 0, acceptError: "", names: {}, skipped: new Set(),
     });
 }
 
@@ -334,22 +336,28 @@ async function acceptOnKick(session: TimerUserSession, rows: Redemption[]){
         for (let i = 0; i < todo.length; i += ACCEPT_BATCH){
             const batch = todo.slice(i, i + ACCEPT_BATCH);
             const body = await kick(session, "POST", "/channels/rewards/redemptions/accept", { ids: batch.map((r) => r.id) });
+            const failed = new Set<string>();
             for (const f of Array.isArray(body.data) ? body.data : []){
                 const r = batch.find((x) => x.id === (f && f.id));
                 if (!r)
                     continue;
+                failed.add(r.id);
+                kickLog(session, "accept refused by Kick", { id: r.id, reason: clean(f.reason, 50) });
                 if (f.reason === "NOT_OWNED")
                     rt.canManage[r.rewardId] = false;
                 else
                     rt.acceptTries[r.id] = (rt.acceptTries[r.id] || 0) + 1;
             }
+            for (const r of batch)
+                if (!failed.has(r.id))
+                    kickLog(session, "accepted on Kick", { id: r.id });
         }
         rt.acceptError = "";
     } catch (err: any) {
         // the time is already on the clock; the redemption just stays in kick's queue until this works
         rt.acceptAfter = Date.now() + ACCEPT_RETRY_MS;
         rt.acceptError = `The time was added, but accepting it on Kick failed. ${describeError(err)}`;
-        diag(`KICKPOINTS ${session.name}: accept failed: ${describeError(err)}`);
+        kickLog(session, "accept failed", { ids: todo.map((r) => r.id), error: describeError(err) });
     }
 }
 
@@ -379,6 +387,12 @@ export async function pollKickPoints(session: TimerUserSession, apply: (s: Timer
                     pending.push(r);
                 if (!isKnown(r))
                     fresh.set(r.id, r);
+                else if (!seen.has(r.id) && !rt.skipped.has(r.id) && r.at > settledBy(rule) - DEEP_WINDOW_MS){
+                    // the "I redeemed it and nothing happened" case. only the last day's worth, not all of history
+                    rt.skipped.add(r.id);
+                    kickLog(session, "not counted", { id: r.id, reward: rule.title, kickUserId: r.userId, redeemedAt: new Date(r.at).toISOString(),
+                        status: r.status, why: `redeemed before ${new Date(settledBy(rule)).toISOString()}, when this reward was switched on here` });
+                }
             }
         }
     }
@@ -399,7 +413,7 @@ export async function pollKickPoints(session: TimerUserSession, apply: (s: Timer
         cfg.seen.push(mark);
         seen.set(r.id, mark);
         const by = rt.names[r.userId] || "";
-        diag(`KICKPOINTS ${session.name}: ${r.status} ${r.id} "${rule.title}" from ${by || r.userId || "?"}, ${rule.seconds}s`);
+        const before = Math.max(session.endTime, Date.now());
         // contribution:false = plain time, like hell's slophouse. a reward says exactly what it adds, and points are
         // free: a bonfire sale mustn't multiply it, and it mustn't spend a double time prize or roll for a drop
         apply(session, {
@@ -409,6 +423,23 @@ export async function pollKickPoints(session: TimerUserSession, apply: (s: Timer
             from: by,
             contribution: false,
             label: `channel points: ${rule.title}${by ? ` from ${by}` : ""}`,
+        });
+        const added = Math.round((session.endTime - before) / 1000);
+        kickLog(session, added > 0 ? "time added" : "no time added", {
+            id: r.id,
+            reward: rule.title,
+            rewardId: rule.id,
+            by,
+            kickUserId: r.userId,
+            redeemedAt: new Date(r.at).toISOString(),
+            secondsAfterRedeeming: Math.round((kickNow(session) - r.at) / 1000),
+            // kick doesn't say who accepted one, only that it's accepted
+            how: r.status === "pending" ? "waiting in Kick's request queue" : "already accepted on Kick (by a mod, or the reward skips the queue)",
+            rewardSeconds: rule.seconds,
+            addedSeconds: Math.max(0, added),
+            ...(added >= rule.seconds ? {} : { why: mark[2] ? "the timer is stopped at zero" : session.capSeconds > 0 ? "the timer is at its cap" : "the timer didn't take it; see the terminal" }),
+            timerBefore: new Date(before).toISOString(),
+            timerAfter: new Date(session.endTime).toISOString(),
         });
         if (!mark[2])
             rt.last = { by, title: rule.title, seconds: rule.seconds, at: Date.now() };
@@ -454,6 +485,8 @@ export function connectKickPoints(session: TimerUserSession, apply: (s: TimerUse
             if (stopped)
                 return;
             if (asked){
+                if (!wasOk)
+                    kickLog(session, "connected", { channel: cfg.channel, on: cfg.enabled, rewards: cfg.rewards.map((r) => `${r.title}: ${r.seconds}s`) });
                 rt.ok = true;
                 rt.error = "";
                 rt.lastOkAt = Date.now();
@@ -473,7 +506,7 @@ export function connectKickPoints(session: TimerUserSession, apply: (s: TimerUse
             const after = Number(err && err.response && err.response.headers && err.response.headers["retry-after"]);
             if (after > 0)
                 wait = Math.min(Math.max(wait, after * 1000), 3600 * 1000);
-            diag(`KICKPOINTS ${session.name}: failed (${failures} in a row, next try in ${Math.round(wait / 1000)}s): ${rt.error}`);
+            kickLog(session, "couldn't check Kick", { error: rt.error, inARow: failures, nextTrySeconds: Math.round(wait / 1000) });
             if (!alerted && failures >= KICK_POINTS_ALERT_AFTER){
                 alerted = true;
                 emitTerminal(session.userId, `Kick channel points stopped working: ${rt.error}`);
@@ -588,6 +621,7 @@ export async function setKickPoints(session: TimerUserSession, config: any, reco
             rt.token = rt.error = rt.acceptError = "";
             rt.auth = undefined;
             rt.list = [];
+            kickLog(session, "disconnected by hand");
             reconnect();
         } else if (typeof config.clientId === "string"){
             const clientId = clean(config.clientId, 200);
@@ -618,19 +652,23 @@ export async function setKickPoints(session: TimerUserSession, config: any, reco
             if (config.enabled && !cfg.enabled)
                 restartRules(session); // what was redeemed while it was off doesn't count
             cfg.enabled = config.enabled;
+            kickLog(session, config.enabled ? "switched on" : "switched off");
         } else if (config.reward && typeof config.reward === "object"){
             const id = idOf(config.reward.id);
             const seconds = Math.min(CHAT_CMD_MAX_TIME, Math.round(Number(config.reward.seconds) || 0));
             const at = cfg.rewards.findIndex((r) => r.id === id);
             if (seconds < 1){
                 if (at >= 0)
-                    cfg.rewards.splice(at, 1);
+                    kickLog(session, "reward switched off", { reward: cfg.rewards.splice(at, 1)[0].title, rewardId: id });
             } else if (at >= 0){
+                kickLog(session, "reward time changed", { reward: cfg.rewards[at].title, rewardId: id, from: cfg.rewards[at].seconds, to: seconds });
                 cfg.rewards[at].seconds = seconds;
             } else {
                 const known = rt.list.find((r) => r.id === id);
-                if (known && cfg.rewards.length < MAX_REWARDS)
+                if (known && cfg.rewards.length < MAX_REWARDS){
                     cfg.rewards.push({ id, title: known.title || "channel points reward", seconds, since: kickNow(session) });
+                    kickLog(session, "reward switched on", { reward: known.title, rewardId: id, seconds });
+                }
             }
         } else if (config.refresh && kickPointsReady(session)){
             await loadKickRewards(session);

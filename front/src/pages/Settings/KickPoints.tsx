@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, Code, HStack, Input, Switch, Text, VStack } from "@chakra-ui/react";
-import { setConnection } from "../../Api";
+import { Box, Button, Code, HStack, Input, Switch, Text, VStack, useToast } from "@chakra-ui/react";
+import { getKickLog, setConnection } from "../../Api";
 
 // kick channel point rewards that add time: sign in to kick once, then pick the rewards and what each is worth.
 // lives inside the Kick section of the Connections tab. the work is in back/src/platforms/kickPoints.ts.
@@ -47,6 +47,40 @@ const KickPoints: React.FC<{ ws: any; kp: any; ago: (ts?: number) => string }> =
 	const [secret, setSecret] = useState("");
 	const [pasted, setPasted] = useState("");
 	const [showApp, setShowApp] = useState(false);
+	const toast = useToast();
+	// asked for on the click, so the answer that comes back is the file to save
+	const saveLog = () => {
+		const onMessage = (e: MessageEvent) => {
+			let text: any;
+			try {
+				text = JSON.parse(e.data).kickLog;
+			} catch {
+				return;
+			}
+			if (typeof text !== "string") return;
+			stop();
+			if (!text) {
+				toast({ title: "Nothing in the Kick log yet", status: "info", duration: 3000 });
+				return;
+			}
+			const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = `kick-redemptions-${new Date().toISOString().slice(0, 10)}.txt`;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 10000);
+		};
+		const timer = setTimeout(() => {
+			stop();
+			toast({ title: "The timer didn't send the log. Try again.", status: "error", duration: 3000 });
+		}, 10000);
+		const stop = () => {
+			clearTimeout(timer);
+			ws.removeEventListener("message", onMessage);
+		};
+		ws.addEventListener("message", onMessage);
+		getKickLog(ws);
+	};
 	const set = (config: any) => setConnection(ws, "kickpoints", config);
 	const picked: any[] = kp.rewards || [];
 	const list: any[] = kp.list || [];
@@ -157,6 +191,7 @@ const KickPoints: React.FC<{ ws: any; kp: any; ago: (ts?: number) => string }> =
 					</Text>
 					<HStack spacing={4}>
 						<Button size="xs" variant="link" colorScheme="purple" onClick={() => set({ refresh: true })}>refresh list</Button>
+						<Button size="xs" variant="link" colorScheme="purple" onClick={saveLog}>download log</Button>
 						<Button size="xs" variant="link" colorScheme="purple" onClick={() => set({ authorize: true })}>sign in again</Button>
 						<Button size="xs" variant="link" colorScheme="purple" onClick={() => setShowApp((v) => !v)}>change app</Button>
 						<Button size="xs" variant="link" colorScheme="purple" onClick={() => set({ disconnect: true })}>disconnect</Button>

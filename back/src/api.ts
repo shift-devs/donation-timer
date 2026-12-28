@@ -19,6 +19,7 @@ import { normalizeMichelinBox, michelinLive, gameOpenView, michelinPending } fro
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
 import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor, connectKickPointsFor } from "./session";
+import { readKickLog } from "./platforms/kickLog";
 import { setKickPoints, kickPointsReady, kickPointsView } from "./platforms/kickPoints";
 import { normalizeFwProductBonuses, normalizeFwProductSounds, normalizeFwProductAlerts, normalizeFwProductBanners, normalizeFwProductShadows, normalizeFwProductNames, displayNameFor, alertsEnabledFor, fetchFourthwallProducts, pushFwActivity, describeError as describeFwError } from "./platforms/fourthwall";
 import { normalizeWidgetSettings, patchDayClock } from "./widgetSettings";
@@ -1210,6 +1211,9 @@ export function startApi(){
                         });
                     return;
                 }
+                case "getKickLog":
+                    ws.send(JSON.stringify({ kickLog: readKickLog(curSession) }));
+                    return;
                 case "getFwActivity":
                     // backlog for the /fwactivity page; live additions arrive as fwActivityEntry pushes
                     ws.send(JSON.stringify({ fwActivity: curSession.fwActivity || [] }));

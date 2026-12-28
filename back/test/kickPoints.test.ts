@@ -2,10 +2,14 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "http";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import crypto from "crypto";
 import { AddressInfo } from "net";
 import { TimerUserSession, TimerEvent } from "../src/types";
 import { handle } from "../src/events";
+import { KICK_LOG, kickLog, readKickLog } from "../src/platforms/kickLog";
 import { KICK_HOSTS, KICK_REDIRECT, normalizeKickPoints, pollKickPoints, connectKickPoints, setKickPoints, kickPointsView, kickPointsReady, forgetKickPoints } from "../src/platforms/kickPoints";
 
 const T0 = Date.now() - 3600 * 1000;
@@ -33,6 +37,10 @@ function reset(){
     fake = { redemptions: [], rewards: [{ id: "R1", title: "Add a minute", cost: 500, is_enabled: true }], canManage: true, pageSize: 100,
         oldestFirst: false, refresh: "refresh-1", access: "access-1", tokenCalls: [], accepted: [], notOwned: false, down: false, requests: 0, challenge: "" };
 }
+
+const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "kicklog-"));
+KICK_LOG.file = path.join(logDir, "kick.log");
+const logOf = (s: TimerUserSession) => readKickLog(s).split("\n").filter(Boolean).map((l) => JSON.parse(l));
 
 before(async () => {
     server = http.createServer(async (req, res) => {
@@ -93,7 +101,7 @@ before(async () => {
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
     KICK_HOSTS.api = KICK_HOSTS.id = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
-after(() => { server.close(); (server as any).closeAllConnections?.(); });
+after(() => { fs.rmSync(logDir, { recursive: true, force: true }); server.close(); (server as any).closeAllConnections?.(); });
 
 let nextId = 5000;
 function session(over: any = {}): TimerUserSession {
@@ -256,6 +264,42 @@ test("stopped at zero: nothing is added, and the redemption is left for a refund
     assert.equal(s.endTime, now);
 });
 
+test("the log says when, who, how, what it did to the clock, and why not", async () => {
+    reset();
+    const s = session(); s.userId = 0; s.name = "log-test"; forgetKickPoints(0);
+    redeem("early", T0 - 5000);
+    redeem("queued", T0 + 1000);
+    redeem("skipq", T0 + 2000, { status: "accepted", user: 8 });
+    await pollKickPoints(s, handle, true);
+    await pollKickPoints(s, handle, true);
+    s.stopAtZero = true; s.endTime = Date.now() - 1000;
+    redeem("late", T0 + 3000);
+    await pollKickPoints(s, handle, true);
+    const log = logOf(s);
+    assert.deepEqual(log.map((l) => [l.event, l.id]), [["not counted", "early"], ["time added", "queued"], ["time added", "skipq"], ["accepted on Kick", "queued"], ["no time added", "late"]]);
+    const q = log[1];
+    assert.equal(q.redeemedAt, iso(T0 + 1000));
+    assert.equal(q.by, "viewer7");
+    assert.match(q.how, /queue/);
+    assert.match(log[2].how, /already accepted/);
+    assert.equal(q.addedSeconds, 60);
+    assert.equal(Date.parse(q.timerAfter) - Date.parse(q.timerBefore), 60000);
+    assert.match(log[4].why, /stopped at zero/);
+    assert.match(log[0].why, /switched on/);
+});
+
+test("the log is per streamer and rolls over instead of growing forever", () => {
+    const a = { name: "roll-a" } as any, b = { name: "roll-b" } as any;
+    const was = { ...KICK_LOG };
+    KICK_LOG.file = path.join(logDir, "roll.log"); KICK_LOG.max = 2000;
+    for (let i = 0; i < 100; i++) kickLog(i % 2 ? a : b, "x", { i });
+    assert.ok(fs.statSync(KICK_LOG.file).size <= 2000 && fs.statSync(KICK_LOG.file + ".1").size <= 2000);
+    const got = logOf(a).map((l) => l.i);
+    assert.equal(got[got.length - 1], 99);
+    assert.ok(got.every((i) => i % 2 === 1));
+    Object.assign(KICK_LOG, was);
+});
+
 test("connecting from the tab: sign in, pick a reward, only new redemptions count", async () => {
     reset();
     const s = session({ clientId: "", clientSecret: "", refreshToken: "", channelId: "", rewards: [] });
@@ -298,6 +342,10 @@ test("connecting from the tab: sign in, pick a reward, only new redemptions coun
     assert.equal(r.got.length, 1);
 
     await set({ disconnect: true });
+    const text = readKickLog(s);
+    assert.match(text, /reward switched on/);
+    for (const secret of ["s3cret", "the-code", fake.refresh, fake.access])
+        assert.ok(!text.includes(secret), "no secrets in the log");
     assert.equal(kickPointsReady(s), false);
     assert.ok(s.connections.kickPoints.seen.length >= 1, "still remembers what it counted");
 });
