@@ -11,6 +11,8 @@ import { normalizeBoxBoard, normalizeBoxBoardTally } from "./boxBoard";
 import { normalizeChatPermissions } from "./chatPermissions";
 import { normalizeMysteryBox, normalizeWonderBox, foldWonderPrizes, normalizeBoxes, resumeChatModes, endMysteryBoxTimers } from "./mysterybox";
 import { normalizeMichelinBox, normalizeMichelinPending } from "./michelin";
+import { normalizeBoxCategories } from "./boxCategories";
+import { connectTwitchCategory } from "./platforms/twitchCategory";
 import { forgetTwitchBot } from "./platforms/twitchBot";
 import { endPauseTimer, endBoostTimer } from "./timer";
 import { endQuickReviveTimers } from "./quickRevive";
@@ -70,15 +72,17 @@ export function connectFourthwallFor(session: TimerUserSession){
 }
 
 // read-only poller: it reports numbers for the browser sources and never grants time, so unlike the other
-// connectors it takes no emit. the channel points listener rides the same authorization, so it comes up and
-// goes down with it — every place that reconnects the subs reconnects this too.
+// connectors it takes no emit. the channel points listener and the category that picks the box profile ride the
+// same authorization, so they come up and go down with it — every place that reconnects the subs reconnects them too.
 export function connectTwitchSubsFor(session: TimerUserSession){
     const subs = connectTwitchSubs(session);
-    const points = connectTwitchPoints(session);
+    const category = connectTwitchCategory(session);
+    const points = connectTwitchPoints(session, category.check);
     return {
         disconnect(){
             subs.disconnect();
             points.disconnect();
+            category.disconnect();
         }
     };
 }
@@ -123,6 +127,8 @@ export function loginUser(inObj: Object){
     lvObj.michelinBoxSettings = normalizeMichelinBox(lvObj.michelinBoxSettings);
     lvObj.michelinBoxes = normalizeBoxes(lvObj.michelinBoxes); // and unopened michelin boxes
     lvObj.michelinPending = normalizeMichelinPending(lvObj.michelinPending); // and ones on their way to the game
+    lvObj.boxCategories = normalizeBoxCategories(lvObj.boxCategories);
+    lvObj.twitchCategoryError = "";
     lvObj.giftSubProgress = normalizeBoxes(lvObj.giftSubProgress); // and gift subs counted toward a box
     lvObj.mysterybox = undefined;   // a spin doesn't, for the same reason a firesale run doesn't
     lvObj.quickRevive = undefined;  // nor a quick revive: the clock dies with the process that was running it

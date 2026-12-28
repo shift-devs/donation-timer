@@ -132,6 +132,25 @@ export function endFiresaleRun(ws: WebSocket, runId: string) {
 	return 1;
 }
 
+// put a box profile in play by hand ("" = none). its own message rather than part of the settings, so a tab saving
+// something else can't undo a switch the twitch category made meanwhile.
+export function setBoxProfile(ws: WebSocket, box: "mystery" | "wonder", profile: string) {
+	send(ws, { event: "setBoxProfile", box: box, profile: profile });
+	return 1;
+}
+
+// the twitch categories that switch the box profile. merged server-side.
+export function setBoxCategories(ws: WebSocket, settings: any) {
+	send(ws, { event: "setBoxCategories", settings: settings });
+	return 1;
+}
+
+// answered with { twitchCategories: { query, categories, error } } to this client only
+export function searchTwitchCategories(ws: WebSocket, query: string) {
+	send(ws, { event: "searchTwitchCategories", query: query });
+	return 1;
+}
+
 // how the /mysterybox source looks and behaves, plus the prize list. merged server-side, so one field (or
 // just the prizes) can be pushed on its own.
 export function setMysteryBoxSettings(ws: WebSocket, settings: any) {

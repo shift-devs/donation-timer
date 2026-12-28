@@ -210,6 +210,7 @@ const PrizeList: React.FC<{
 	prizes: any[];
 	activeProfile: string;
 	patch: PatchFn;
+	onProfile: (profile: string) => void;
 	onTest: (id: string) => void;
 	events: any[];
 	textBoxes: any[];
@@ -217,7 +218,7 @@ const PrizeList: React.FC<{
 	what: string; // "box" / "wonder box", for the help text
 	// the wonder box's profile, which picks which prizes are in play there. its own picker is on its tab.
 	wonderProfile: string;
-}> = React.memo(({ prizes, activeProfile, patch, onTest, events, textBoxes, listId, what, wonderProfile }) => {
+}> = React.memo(({ prizes, activeProfile, patch, onProfile, onTest, events, textBoxes, listId, what, wonderProfile }) => {
 	const stableEvents = useStable(events);
 	const stableTextBoxes = useStable(textBoxes);
 
@@ -267,7 +268,7 @@ const PrizeList: React.FC<{
 					size="sm"
 					maxW="220px"
 					value={activeProfile}
-					onChange={(e) => patch({ activeProfile: e.target.value })}
+					onChange={(e) => onProfile(e.target.value)}
 				>
 					<option value="">(no profile — just the always-on prizes)</option>
 					{profiles.map((n) => (

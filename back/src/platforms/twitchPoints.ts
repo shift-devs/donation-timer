@@ -4,7 +4,8 @@ import { TimerUserSession } from "../types";
 import { FW_HTTP_TIMEOUT } from "../config";
 import { emitSync, emitTerminal, reportError } from "../bus";
 import { diag } from "../diag";
-import { freshAccessToken, TWITCH_POINTS_SCOPE } from "./twitchSubs";
+import { freshAccessToken, TWITCH_POINTS_SCOPE, TWITCH_HOSTS } from "./twitchSubs";
+import { categoryEvent } from "./twitchCategory";
 import { creditChannelPoints } from "../mysterybox";
 
 // channel points redemptions, heard live over twitch's EventSub websocket. the only use today is the mystery
@@ -22,22 +23,25 @@ import { creditChannelPoints } from "../mysterybox";
 // seconds, then notifications arrive. twitch sends a keepalive when it has nothing else to say — silence past
 // keepalive_timeout_seconds means the socket is dead and we start again. a session_reconnect hands us a new
 // url to move to; the old socket stays up until the new one is welcomed, and the subscription moves with it.
-const EVENTSUB_WS = "wss://eventsub.wss.twitch.tv/ws";
-const HELIX = "https://api.twitch.tv/helix";
-const OAUTH = "https://id.twitch.tv/oauth2";
+//
+// the same socket also carries channel.update, for the box profiles that follow the twitch category
+// (twitchCategory.ts). points come first and don't depend on it.
 const REDEMPTION = "channel.channel_points_custom_reward_redemption.add";
+const CHANNEL_UPDATE = "channel.update";
 // how long to wait before connecting again after the socket dies, by how many times in a row it has
 const RETRY_MS = [5000, 15000, 60000, 300000];
 // slack on top of twitch's own keepalive timeout before the socket is called dead
 const KEEPALIVE_SLACK_MS = 5000;
 
-export function connectTwitchPoints(session: TimerUserSession){
+// `onCategoryReady` runs each time the category subscription is (re)made: twitch never replays what was missed
+export function connectTwitchPoints(session: TimerUserSession, onCategoryReady: () => void = () => {}){
     const watching = (session.connections.twitch && session.connections.twitch.channel) || session.name;
     let stopped = false;
     let sock: WebSocket | null = null;
     let keepalive: any;
     let retry: any;
     let failures = 0;
+    let points = false; // is this connection subscribed to redemptions, or only to the category
     // twitch delivers at least once, so a redemption can arrive twice; its message id says so
     const seen: string[] = [];
 
@@ -55,32 +59,43 @@ export function connectTwitchPoints(session: TimerUserSession){
         clearTimeout(retry);
         const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)];
         failures++;
-        retry = setTimeout(() => open(EVENTSUB_WS, false), wait);
+        retry = setTimeout(() => open(TWITCH_HOSTS.eventsub, false), wait);
     };
 
-    // subscribe this socket's session to redemptions. false = the token can't, and trying again won't help
-    // until the streamer re-authorizes — which builds a fresh connection anyway.
+    // subscribe this socket's session to redemptions and category changes. false = the token can't hear either,
+    // and trying again won't help until the streamer re-authorizes — which builds a fresh connection anyway.
     async function subscribe(sessionId: string): Promise<boolean> {
         const t = session.connections.twitchSubs;
         const token = await freshAccessToken(session);
-        const v = await axios.get(`${OAUTH}/validate`, {
+        const v = await axios.get(`${TWITCH_HOSTS.oauth}/validate`, {
             headers: { Authorization: `OAuth ${token}` },
             timeout: FW_HTTP_TIMEOUT,
         });
         const scopes: string[] = (v.data && v.data.scopes) || [];
-        if (!scopes.includes(TWITCH_POINTS_SCOPE)){
-            status(false, "This Twitch authorization predates channel points. Re-authorize \"Twitch active subs\" on the Connections tab to turn them on.");
-            return false;
-        }
-        await axios.post(`${HELIX}/eventsub/subscriptions`, {
-            type: REDEMPTION,
-            version: "1",
+        const add = (type: string, version: string) => axios.post(`${TWITCH_HOSTS.helix}/eventsub/subscriptions`, {
+            type,
+            version,
             condition: { broadcaster_user_id: t.broadcasterId },
             transport: { method: "websocket", session_id: sessionId },
         }, {
             headers: { Authorization: `Bearer ${token}`, "Client-Id": t.clientId, "Content-Type": "application/json" },
             timeout: FW_HTTP_TIMEOUT,
         });
+        points = scopes.includes(TWITCH_POINTS_SCOPE);
+        if (points)
+            await add(REDEMPTION, "1");
+        else
+            status(false, "This Twitch authorization predates channel points. Re-authorize \"Twitch active subs\" on the Connections tab to turn them on.");
+        // needs no scope. if twitch refuses it the category is still read once a minute, so it's no reason to
+        // drop the channel points
+        try {
+            await add(CHANNEL_UPDATE, "2");
+        } catch (err: any) {
+            const r = err && err.response;
+            diag(`TWITCHCATEGORY ${watching}: subscribe failed: ${r ? `${r.status} ${JSON.stringify(r.data)}` : (err && err.message)}`);
+            return points;
+        }
+        onCategoryReady();
         return true;
     }
 
@@ -134,7 +149,8 @@ export function connectTwitchPoints(session: TimerUserSession){
                     if (previous)
                         previous.close();
                     failures = 0;
-                    status(true, "");
+                    if (points)
+                        status(true, "");
                     return;
                 }
                 subscribe(String(s.id || "")).then((ok) => {
@@ -144,6 +160,8 @@ export function connectTwitchPoints(session: TimerUserSession){
                         return;
                     }
                     failures = 0;
+                    if (!points)
+                        return;
                     status(true, "");
                     console.log(`Listening for ${watching}'s channel point redemptions!`);
                 }).catch((err: any) => {
@@ -171,10 +189,21 @@ export function connectTwitchPoints(session: TimerUserSession){
                 }
                 if (msg.metadata.subscription_type === REDEMPTION)
                     redeemed(msg.payload && msg.payload.event);
+                else if (msg.metadata.subscription_type === CHANNEL_UPDATE){
+                    try {
+                        categoryEvent(session, msg.payload && msg.payload.event);
+                    } catch (err) {
+                        reportError(session.userId, "switching box profile with the Twitch category", err);
+                    }
+                }
                 return;
             }
             if (type === "revocation"){
                 const why = (msg.payload && msg.payload.subscription && msg.payload.subscription.status) || "revoked";
+                if (msg.payload && msg.payload.subscription && msg.payload.subscription.type === CHANNEL_UPDATE){
+                    diag(`TWITCHCATEGORY ${watching}: subscription revoked (${why}); reading it once a minute instead`);
+                    return;
+                }
                 emitTerminal(session.userId, `Twitch stopped sending channel point redemptions (${why}). Re-authorize "Twitch active subs" on the Connections tab.`);
                 status(false, `Twitch revoked the channel points subscription (${why}). Re-authorize to turn it back on.`);
             }
@@ -193,7 +222,7 @@ export function connectTwitchPoints(session: TimerUserSession){
         });
     }
 
-    open(EVENTSUB_WS, false);
+    open(TWITCH_HOSTS.eventsub, false);
 
     return {
         disconnect(){

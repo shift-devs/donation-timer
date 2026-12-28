@@ -140,6 +140,10 @@ const Settings: React.FC = () => {
 				setLog((prev) => [...prev, { t: Date.now(), line: cr.message, kind: cr.ok ? "ok" : "err" }].slice(-LOG_CAP));
 				return;
 			}
+			// a category search's answer, which BoxCategories listens for itself. it isn't a sync, and falling
+			// through to the bottom would replace the whole settings object with it
+			if ("twitchCategories" in response)
+				return;
 			if ("fwProducts" in response) {
 				setFwProducts(Array.isArray(response.fwProducts) ? response.fwProducts : []);
 				setFwProductsError(response.fwProductsError || "");

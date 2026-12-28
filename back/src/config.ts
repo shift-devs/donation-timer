@@ -63,6 +63,11 @@ export const TWITCH_SUBS_FAIL_BACKOFF_MS = [5 * 1000, 10 * 1000, 30 * 1000, 60 *
 // in with the ladder above: long enough that a blip stays quiet, short enough that a credential which died at
 // 3am on day 40 doesn't go unnoticed.
 export const TWITCH_SUBS_ALERT_AFTER = 5;
+// the streamer's twitch category (platforms/twitchCategory.ts). changes normally arrive as an event; this read is the
+// safety net for one that was missed.
+export const TWITCH_CATEGORY_POLL_TIME = 60 * 1000;
+// for this long after an event, a read is ignored: helix can still be answering with the old category
+export const TWITCH_CATEGORY_SETTLE_MS = 3 * 60 * 1000;
 // kick channel point redemptions (platforms/kickPoints.ts). each poll is two small requests per chosen reward; kick
 // publishes no rate limit, so it's kept to what still feels prompt for a one minute reward.
 export const KICK_POINTS_POLL_TIME = 5 * 1000;
