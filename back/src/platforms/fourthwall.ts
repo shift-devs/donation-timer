@@ -4,6 +4,7 @@ import { FW_POLL_TIME, FW_UNITS_POLL_TIME, FW_UNITS_NUDGE_TIME, FW_UNITS_RETRY_T
 import { emitSync, emitFwAlert, emitFwActivity } from "../bus";
 import { diag } from "../diag";
 import { creditBoardOrder } from "../boxBoard";
+import { readOrderMessage } from "./fwMessages";
 
 const FW_API = "https://api.fourthwall.com/open-api/v1.0";
 
@@ -319,6 +320,21 @@ export async function fetchFourthwallUnitsSold(session: TimerUserSession): Promi
     return out;
 }
 
+// the name to show for a buyer/donor/member. a blank one is "someone", never their email: these names end up in
+// the timer log, the dashboard and the on-stream activity feed.
+export function buyerName(name: any): string {
+    return typeof name === "string" && name.trim() ? name : "someone";
+}
+
+// the field paths of a payload ("amounts.total.value", "offers[].id") with none of its values
+export function fieldNames(v: any, path = "", depth = 0): string[] {
+    if (Array.isArray(v))
+        return v.length ? fieldNames(v[0], `${path}[]`, depth + 1) : [`${path}[]`];
+    if (!v || typeof v !== "object" || depth >= 8 || !Object.keys(v).length)
+        return path ? [path] : [];
+    return Object.keys(v).flatMap((k) => fieldNames(v[k], path ? `${path}.${k}` : k, depth + 1));
+}
+
 // turn a poll error into a short human message for the connections ui
 export function describeError(err: any): string {
     const r = err && err.response;
@@ -349,7 +365,7 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
     const memberList = { path: "/memberships/members", seen: new Set<string>(), size: FW_LIST_PAGE_MAX, quiet: 0 };
     let baselined = false; // first poll just records existing donation/member ids without granting time
     let polling = false;   // in-flight guard: a slow cycle must not let the interval stack up overlapping polls
-    let diagnosed = false; // one-time payload dump (grep FW-DIAG) to confirm field shapes/sort/status on real data
+    let diagnosed = false; // one-time log (grep FW-DIAG) of field names/sort/status on real data
     let timer: NodeJS.Timeout | number = 0;
     let unitsTimer: NodeJS.Timeout | number = 0;
     let thumbsTimer: NodeJS.Timeout | number = 0;
@@ -368,8 +384,9 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
         return (res.data && res.data.results) || [];
     }
 
-    // one-shot: on first working poll, dump real samples so we can settle the open unknowns (.value vs .amount,
-    // order status strings, list sort order, totals, whether gift cards show as orders). grep "FW-DIAG".
+    // one-shot: on first working poll, log what the real payloads look like so we can settle the open unknowns
+    // (.value vs .amount, order status strings, list sort order, totals). field names only, never the values:
+    // orders carry the buyer's email, name, address and phone, and diag output is kept on disk. grep "FW-DIAG".
     async function logDiagnostics(){
         for (const [name, path] of [["order", "/order"], ["donations", "/donations"], ["members", "/memberships/members"]]){
             try {
@@ -383,7 +400,7 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
                 diag(`FW-DIAG ${watching} ${name}: total=${data.total} totalPages=${data.totalPages} returned=${rows.length} sort=${sort}`);
                 if (name === "order")
                     diag(`FW-DIAG ${watching} order statuses: ${rows.map((r: any) => r.status).join(", ")}`);
-                diag(`FW-DIAG ${watching} ${name} sample: ${JSON.stringify(first)}`);
+                diag(`FW-DIAG ${watching} ${name} fields: ${fieldNames(first).join(", ")}`);
             } catch (e: any) {
                 diag(`FW-DIAG ${watching} ${name} failed: ${e && e.response ? e.response.status : e && e.message}`);
             }
@@ -404,11 +421,11 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
             // the order and its bonuses share a ref, so a double time prize doubles all of it
             const from = String(o.username || "");
             const ref = `fw-order-${o.id}`;
-            emit({ platform: "fourthwall", kind: "money", usd, unit: "order", fwOffers, from, ref, label: `order $${usd} from ${o.username || o.email || "someone"}` });
+            emit({ platform: "fourthwall", kind: "money", usd, unit: "order", fwOffers, from, ref, label: `order $${usd} from ${buyerName(o.username)}` });
             // flat per-order bonus: granted once per whole order (any # of items), on top of the $-rate time
             const orderFlat = Number(session.rates && session.rates.fourthwall && session.rates.fourthwall.orderFlat) || 0;
             if (orderFlat > 0)
-                emit({ platform: "fourthwall", kind: "time", seconds: orderFlat, from, ref, label: `order bonus from ${o.username || o.email || "someone"}` });
+                emit({ platform: "fourthwall", kind: "time", seconds: orderFlat, from, ref, label: `order bonus from ${buyerName(o.username)}` });
             // per-product bonuses: flat seconds per item on top of the $-rate time, scaled by quantity
             for (const line of offers){
                 const per = Number(line && line.id && session.fwProductBonuses && session.fwProductBonuses[line.id]) || 0;
@@ -431,7 +448,8 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
             // gated on the shown product's toggle — if its alert is turned off, stay silent (orders with no
             // product line can't be toggled, so those always alert).
             const shownId = offers.length ? offers[0].id : "";
-            if (!shownId || alertsEnabledFor(session, shownId)){
+            const alerted = !shownId || alertsEnabledFor(session, shownId);
+            if (alerted){
                 const alertSound = soundForOffers(session, offers);
                 emitFwAlert(session.userId, {
                     name: o.username || "Someone",
@@ -445,6 +463,8 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
                     shadow: shadowForOffers(session, offers),
                 });
             }
+            // the message they left, read out after the alert if that's switched on
+            readOrderMessage(session, o, alerted);
         }
         for (const o of rows) // advance cursor past the newest we saw
             if (o.createdAt && o.createdAt > ordersCursor)
@@ -503,15 +523,15 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
                 const usd = Number(d.amounts && d.amounts.total && d.amounts.total.value) || 0;
                 if (!usd)
                     diag(`FW-DIAG ${watching}: donation ${d.id} parsed to $0 (check amounts.total field)`);
-                pushFwActivity(session, { t: Date.now(), product: `Donation $${usd}`, user: d.username || d.email || "someone", message: typeof d.message === "string" ? d.message : "", image: "", unit: "donation" });
-                return { platform: "fourthwall", kind: "money", usd, unit: "donation", from: String(d.username || ""), label: `donation $${usd} from ${d.username || d.email || "someone"}` };
+                pushFwActivity(session, { t: Date.now(), product: `Donation $${usd}`, user: buyerName(d.username), message: typeof d.message === "string" ? d.message : "", image: "", unit: "donation" });
+                return { platform: "fourthwall", kind: "money", usd, unit: "donation", from: String(d.username || ""), label: `donation $${usd} from ${buyerName(d.username)}` };
             });
             await pollList(memberList, (m) => {
                 // flat per new member (renewals reuse the same id so polling won't re-fire them; tiers TBD)
-                pushFwActivity(session, { t: Date.now(), product: "New membership", user: m.nickname || m.email || "someone", message: "", image: "", unit: "membership" });
-                return { platform: "fourthwall", kind: "member", count: 1, unit: "membership", from: String(m.nickname || ""), label: `membership from ${m.nickname || m.email || "someone"}` };
+                pushFwActivity(session, { t: Date.now(), product: "New membership", user: buyerName(m.nickname), message: "", image: "", unit: "membership" });
+                return { platform: "fourthwall", kind: "member", count: 1, unit: "membership", from: String(m.nickname || ""), label: `membership from ${buyerName(m.nickname)}` };
             });
-            if (!diagnosed){ // creds work (we got here), so dump real samples once
+            if (!diagnosed){ // creds work (we got here), so log the payload shapes once
                 await logDiagnostics();
                 diagnosed = true;
             }

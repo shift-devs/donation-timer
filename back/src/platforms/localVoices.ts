@@ -2,9 +2,9 @@ import { TimerUserSession } from "../types";
 import { emitTerminal, emitSync } from "../bus";
 
 // local voices: the TTS app on the streamer's voice PC, the one his on-stream TTS (bits, tips, resubs) already goes
-// through. the timer uses it for one thing: the schizo prize. when the streamer switches it on, the chat lines the
-// prize picks are read by a random chatterbox voice there, through his normal TTS overlay in OBS, instead of the
-// /mysterybox source's built-in browser voice. on every stream, not only when hell's slophouse is running.
+// through. fourthwall checkout messages use it too (fwMessages.ts); the rest of this is the schizo prize. when the
+// streamer switches it on, the chat lines the prize picks are read by a random chatterbox voice there, through his
+// normal TTS overlay in OBS, instead of the /mysterybox source's built-in browser voice. on every stream, not only when hell's slophouse is running.
 //
 // it uses local voices' game TTS queue (POST /__local/api/game-tts, the one hell's slophouse's michelin-star lines
 // use): the full word filter, history, and it plays after any paid TTS. it's reached with the same "game link" the
@@ -76,7 +76,7 @@ export function localVoicesStatus(session: TimerUserSession): LocalVoicesStatus 
     });
 }
 
-function cfgOf(session: TimerUserSession): LocalVoicesConfig {
+export function localVoicesConfig(session: TimerUserSession): LocalVoicesConfig {
     return normalizeLocalVoices(session.connections && session.connections.localvoices);
 }
 
@@ -84,7 +84,7 @@ type Fetch = (url: string, init?: any) => Promise<any>;
 let fetchImpl: Fetch = (url, init) => (globalThis as any).fetch(url, init);
 export function setLocalVoicesFetch(f: Fetch){ fetchImpl = f; }
 
-async function call(cfg: LocalVoicesConfig, path: string, body?: any, timeout = 8000): Promise<any> {
+export async function callLocalVoices(cfg: LocalVoicesConfig, path: string, body?: any, timeout = 8000): Promise<any> {
     const headers: any = { "X-Local-Voices-Key": cfg.key };
     const init: any = { headers, redirect: "error", signal: AbortSignal.timeout(timeout) };
     if (body !== undefined){
@@ -181,12 +181,12 @@ export async function pairLocalVoices(session: TimerUserSession, code: any, chan
     const st = localVoicesStatus(session);
     if (st.pairing)
         return;
-    const before = cfgOf(session);
+    const before = localVoicesConfig(session);
     Object.assign(st, { pairing: true, pairError: "" });
     changed();
     try {
         const got = await pairByCode(code);
-        const prev = cfgOf(session);
+        const prev = localVoicesConfig(session);
         if (prev.url !== before.url || prev.key !== before.key)
             return; // a link was pasted, or it was disconnected, while this ran: that wins
         session.connections.localvoices = normalizeLocalVoices({ ...got, schizo: prev.url ? prev.schizo : true });
@@ -202,7 +202,7 @@ export async function pairLocalVoices(session: TimerUserSession, code: any, chan
 // a paired local voices that stopped answering where it was: ask the relay where that install is now, and move there
 // if it really is the same one. asked without the key first, so the key only goes to the install it came from.
 async function followLocalVoices(session: TimerUserSession): Promise<boolean> {
-    const cfg = cfgOf(session);
+    const cfg = localVoicesConfig(session);
     if (!cfg.id)
         return false;
     let lv: any = null;
@@ -221,7 +221,7 @@ async function followLocalVoices(session: TimerUserSession): Promise<boolean> {
         } catch {
             continue;
         }
-        const cur = cfgOf(session);
+        const cur = localVoicesConfig(session);
         if (cur.url !== cfg.url || cur.key !== cfg.key)
             return false; // changed on the dashboard meanwhile
         session.connections.localvoices = { ...cur, url: p.url };
@@ -241,14 +241,14 @@ export async function checkLocalVoices(session: TimerUserSession): Promise<Local
 
 async function checkOnce(session: TimerUserSession): Promise<LocalVoicesStatus> {
     const st = localVoicesStatus(session);
-    const cfg = cfgOf(session);
+    const cfg = localVoicesConfig(session);
     st.checkedAt = Date.now();
     if (!cfg.url){
         Object.assign(st, { ok: false, error: "", voices: [], version: "" });
         return st;
     }
     try {
-        const r = await call(cfg, "/__local/api/state");
+        const r = await callLocalVoices(cfg, "/__local/api/state");
         if (r.status === 403)
             throw new Error("Local Voices didn't accept the key: pair again with a new code from its dashboard");
         if (!r.ok)
@@ -271,7 +271,7 @@ async function checkOnce(session: TimerUserSession): Promise<LocalVoicesStatus> 
 
 // should this line go to local voices? only when it's switched on and the last check found it working
 export function schizoByLocalVoices(session: TimerUserSession, now = Date.now()): boolean {
-    const cfg = cfgOf(session);
+    const cfg = localVoicesConfig(session);
     const st = statuses[session.userId];
     return cfg.schizo && !!st && st.ok && st.voices.length > 0 && now - st.checkedAt < STALE_MS;
 }
@@ -279,7 +279,7 @@ export function schizoByLocalVoices(session: TimerUserSession, now = Date.now())
 // why the prize would be read in the browser voice right now, or "" when local voices has it. shown on the terminal,
 // because from the outside the fallback just looks like the prize never changed voice.
 export function whyBrowserVoice(session: TimerUserSession): string {
-    const cfg = cfgOf(session);
+    const cfg = localVoicesConfig(session);
     if (schizoByLocalVoices(session))
         return "";
     if (!cfg.url)
@@ -296,7 +296,7 @@ function sayBrowserVoice(session: TimerUserSession, why: string){
 // a schizo prize just started: look again right away if the last check failed, so one bad moment earlier doesn't
 // cost this prize its voices, and say so on the terminal if the browser voice has it
 export async function schizoStarted(session: TimerUserSession){
-    if (cfgOf(session).schizo && !schizoByLocalVoices(session))
+    if (localVoicesConfig(session).schizo && !schizoByLocalVoices(session))
         await checkLocalVoices(session);
     const why = whyBrowserVoice(session);
     if (why && session.schizo)
@@ -357,7 +357,7 @@ async function pump(session: TimerUserSession, toBrowser: (line: Line) => void){
                 q.lines.length = 0; // the prize ended: nothing left to read
                 break;
             }
-            const cfg = cfgOf(session);
+            const cfg = localVoicesConfig(session);
             if (!schizoByLocalVoices(session)){
                 giveBack(session, toBrowser, localVoicesStatus(session).error || "Local Voices is switched off for the schizo prize");
                 break;
@@ -366,7 +366,7 @@ async function pump(session: TimerUserSession, toBrowser: (line: Line) => void){
             if (q.waitingOn){
                 let state = "";
                 try {
-                    const r = await call(cfg, `/__local/api/game-tts/${q.waitingOn}`);
+                    const r = await callLocalVoices(cfg, `/__local/api/game-tts/${q.waitingOn}`);
                     state = r.ok ? String((await r.json()).state || "") : "";
                 } catch {}
                 if (state === "queued" && Date.now() - q.waitingSince < WAIT_MAX_MS){
@@ -385,7 +385,7 @@ async function pump(session: TimerUserSession, toBrowser: (line: Line) => void){
             }
             let res: any = null, status = 0;
             try {
-                const r = await call(cfg, "/__local/api/game-tts", { user: line.name || "chat", voice, text: line.text }, 15000);
+                const r = await callLocalVoices(cfg, "/__local/api/game-tts", { user: line.name || "chat", voice, text: line.text }, 15000);
                 status = r.status;
                 res = await r.json().catch(() => null);
             } catch (err: any) {
@@ -430,7 +430,7 @@ export function resetLocalVoices(userId: number){
 export function startLocalVoicesChecks(getSessions: () => TimerUserSession[]){
     const t = setInterval(() => {
         for (const s of getSessions()){
-            if (!s || !s.userId || !cfgOf(s).schizo)
+            if (!s || !s.userId || !localVoicesConfig(s).schizo)
                 continue;
             const st = localVoicesStatus(s);
             if (Date.now() - st.checkedAt >= CHECK_EVERY_MS)

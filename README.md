@@ -138,6 +138,25 @@ ones in no profile) can be won. Changing category on Twitch can switch the profi
 - Changes come in over the Twitch connection that hears channel points, usually within seconds, and the category is
   also read once a minute in case one was missed. No public address is needed.
 
+## Fourthwall checkout messages (read out loud)
+
+When a buyer fills in "Leave a message" at the Fourthwall checkout, Local Voices can read it on stream:
+"*nickname* says, *message*". It uses the order poll the timer already does, so there's no webhook to set up.
+
+1. Pair Local Voices if it isn't yet (section above). The schizo prize's switch doesn't have to be on.
+2. On the timer: Settings → Connections → **Fourthwall**, switch on **Read out checkout messages** (off by default).
+3. **read a test message** there plays one through the overlay, on stream. It adds no time.
+
+- It goes through the same queue as the schizo prize: a random Chatterbox voice, Local Voices' word filter, the normal
+  TTS overlay, after any paid TTS. It's sent about 5 seconds after the purchase alert so the alert's sound finishes first.
+- The name is the nickname the buyer typed. If that's blank, or it's an email or the name on their address, it's
+  "someone". Links, emails and long numbers in the message aren't read, repeated spam is shortened, and it's cut to
+  about 200 characters. The whole message is read in one voice (`voice:` tags don't work here).
+- Each order is read once. Orders from before it was switched on, or from while the timer was down, aren't read.
+- If Local Voices can't be reached, the message waits and is retried for 30 minutes, then dropped with a line in the
+  Terminal. It's never read in the browser voice, because that has no word filter. A timer restart forgets waiting messages.
+- The time a purchase adds doesn't change, and orders without a message work as before.
+
 ## Michelin boxes (Hell's Slophouse's Twitch Plays)
 
 A third box next to the mystery box and the wonder box (Settings → **Michelin Box**). It spins on the same

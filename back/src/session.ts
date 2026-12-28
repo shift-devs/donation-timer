@@ -2,6 +2,7 @@ import { TimerUserSession, TimerEvent } from "./types";
 import { emitSync, reportError } from "./bus";
 import { normalizeRates } from "./rates";
 import { normalizeConnections } from "./connections";
+import { resetFwMessages } from "./platforms/fwMessages";
 import { normalizeTimerEvents, normalizeEventLayers } from "./timerEvents";
 import { normalizeTextBoxes } from "./textBoxes";
 import { normalizeFiresale, endFiresaleTimers } from "./firesale";
@@ -241,6 +242,7 @@ export function logoutUser(id: number){
     // mark detached so a late platform event (fired before the clients fully close) is dropped by the handler.
     // teardown is best-effort: one connector failing to close must not keep the session (or the others) alive.
     curSession.loggedOut = true;
+    resetFwMessages(curSession.userId);
     endFiresaleTimers(id); // a pending phase timer must not fire against a detached session
     endRaffleTimers(id);
     endMysteryBoxTimers(id);
