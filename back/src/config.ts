@@ -63,6 +63,11 @@ export const TWITCH_SUBS_FAIL_BACKOFF_MS = [5 * 1000, 10 * 1000, 30 * 1000, 60 *
 // in with the ladder above: long enough that a blip stays quiet, short enough that a credential which died at
 // 3am on day 40 doesn't go unnoticed.
 export const TWITCH_SUBS_ALERT_AFTER = 5;
+// kick channel point redemptions (platforms/kickPoints.ts). each poll is two small requests per chosen reward; kick
+// publishes no rate limit, so it's kept to what still feels prompt for a one minute reward.
+export const KICK_POINTS_POLL_TIME = 5 * 1000;
+export const KICK_POINTS_FAIL_BACKOFF_MS = TWITCH_SUBS_FAIL_BACKOFF_MS;
+export const KICK_POINTS_ALERT_AFTER = 5;
 export const LOG_RETENTION_MS = 30 * 24 * 3600 * 1000; // keep ~30 days of audit-log rows, prune older
 export const LOG_PRUNE_TIME = 6 * 3600 * 1000;         // how often to prune old log rows
 export const ALLOWED_USERS: Array<String> = ["shift", "aaronrules5", "darkrta", "the_ivo_robotnik", "yoman47", "lobomfz"];

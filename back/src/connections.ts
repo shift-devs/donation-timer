@@ -3,6 +3,7 @@ import { normalizeTwitchBot } from "./platforms/twitchBot";
 import { normalizeSlophouse } from "./platforms/slophouse";
 import { normalizeLocalVoices } from "./platforms/localVoices";
 import { normalizeFwMessages } from "./platforms/fwMessages";
+import { normalizeKickPoints } from "./platforms/kickPoints";
 
 // per-platform connection config (what to watch). twitch channel defaults to the login name.
 export function normalizeConnections(raw: any, name: string, slToken: string){
@@ -32,5 +33,8 @@ export function normalizeConnections(raw: any, name: string, slToken: string){
         slophouse: normalizeSlophouse(c.slophouse),
         // local voices on the voice pc, for reading the schizo prize (see platforms/localVoices.ts)
         localvoices: normalizeLocalVoices(c.localvoices),
+        // kick channel point rewards that add time (see platforms/kickPoints.ts): the streamer's kick app, which
+        // rewards count, and which redemptions have already been added
+        kickPoints: normalizeKickPoints(c.kickPoints),
     };
 }

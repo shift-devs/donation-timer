@@ -66,6 +66,33 @@ The root `compose.yaml` just includes `docker/dev.yml`, so it's the same stack a
 - The WebSocket backend is served on the same port at `/ws` (also directly on port `3003` in the Development Environment)
 - You can access the PostgreSQL database on port `5432` (Development Environment Only)
 
+## Kick channel point rewards
+
+Redeeming a Kick channel point reward can add time by itself (Settings → Connections → **Kick** → Channel point rewards).
+
+1. On Kick: Settings → Developer (needs 2FA), create an app with the Redirect URL `http://localhost/auth/callback`.
+2. Paste its Client ID and Client Secret on the tab, **Save app**.
+3. **Open Kick**, signed in as the streamer, and approve. Kick then opens a localhost page that doesn't load, which is
+   expected: copy that page's whole address, paste it on the tab, **Finish**. (Kick only signs apps in through a
+   redirect, and the timer has no public address to redirect to.)
+4. Switch on the rewards that add time and set the minutes for each.
+
+- The timer asks Kick for new redemptions every 5 seconds or so. Kick's own push events need a public web address, so
+  they aren't used.
+- Each redemption counts once, whether it's still waiting in Kick's queue or already accepted. Ones made while the timer
+  was down or couldn't reach Kick are added when it's back. Ones made before the reward was switched on, or while the
+  whole thing was switched off, are not.
+- It adds exactly the time set, like Hell's Slophouse's game time: the cap, stop at zero and freezes apply; bonfire
+  sales, double time, drops and the timebomb don't react to it.
+- Rejected redemptions add nothing. Rejecting one after its time was added refunds the points but never takes the time
+  back off.
+- Kick only lets an app accept redemptions of rewards the same app created. For a reward made on Kick's own site the time
+  is still added, but the redemption stays in Kick's request queue unless the reward is set to skip it. While the timer
+  is stopped at zero nothing is accepted, so those can be refunded.
+- Everything is logged in `back/kick-redemptions.log` (one JSON object per line; **download log** on the tab saves a copy):
+  when each redemption was made and by whom, whether it was waiting in Kick's queue or already accepted, the timer before
+  and after, why one didn't count, accepts, settings changes and outages. No keys or tokens are in it.
+
 ## Local Voices (the schizo prize's voice)
 
 The schizo prize can read chat in Local Voices (the TTS app on the voice PC, the one bits/tips/resub TTS already goes

@@ -18,6 +18,7 @@ import {
 	useToast,
 } from "@chakra-ui/react";
 import { setConnection, startTwitchSubsDeviceAuth, setTwitchBot, startTwitchBotDeviceAuth, testTwitchBot } from "../../Api";
+import KickPoints from "./KickPoints";
 import { copyText } from "../../copy";
 import { BASE_URL } from "../../Consts";
 
@@ -147,6 +148,7 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const [shShowKey, setShShowKey] = useState(false);
 	// local voices, for reading the schizo prize: where it is (never the key) and whether it's in use
 	const lv = conns.localvoices || {};
+	const kp = conns.kickPoints || {};
 	const lvSet = !!lv.url;
 	const [lvLink, setLvLink] = useState("");
 	// reading out the message a fourthwall buyer leaves at checkout, through that same local voices
@@ -835,6 +837,11 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 						<HStack flex="1" textAlign="left">
 							<Text fontWeight={600}>Kick</Text>
 							{relayBadge(!!settings.slStatus, "Kick", lastEventAt.kick)}
+							{!!kp.authorized && (
+								<Badge colorScheme={kp.ok && kp.enabled ? "green" : "yellow"}>
+									channel points {!kp.enabled ? "off" : kp.ok ? "on" : "not connecting"}
+								</Badge>
+							)}
 						</HStack>
 						<AccordionIcon />
 					</AccordionButton>
@@ -844,6 +851,7 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 							Kick channel linked in Streamlabs). Connect Streamlabs above to enable them, then set their
 							rates under Time Per Action. Kick tips arrive via the Streamlabs donation rate.
 						</Text>
+						<KickPoints ws={ws} kp={kp} ago={ago} />
 					</AccordionPanel>
 				</AccordionItem>
 			</Accordion>
