@@ -21,6 +21,7 @@ import { connectTwitch } from "./platforms/twitch";
 import { connectStreamlabs } from "./platforms/streamlabs";
 import { connectTwitchSubs, twitchSubsReady } from "./platforms/twitchSubs";
 import { connectTwitchPoints } from "./platforms/twitchPoints";
+import { connectKickPoints, kickPointsReady, forgetKickPoints } from "./platforms/kickPoints";
 import { connectFourthwall, normalizeFwProductBonuses, normalizeFwProductSounds, normalizeFwProductAlerts, normalizeFwProductBanners, normalizeFwProductShadows, normalizeFwProductNames, normalizeFwActivity } from "./platforms/fourthwall";
 
 export const sessions: TimerUserSession[] = [];
@@ -79,6 +80,12 @@ export function connectTwitchSubsFor(session: TimerUserSession){
             points.disconnect();
         }
     };
+}
+
+// straight to the handler rather than through emitFor: that one also stamps "last kick event", which the dashboard
+// reads as proof that streamlabs is relaying kick's subs. redemptions don't come through streamlabs.
+export function connectKickPointsFor(session: TimerUserSession){
+    return connectKickPoints(session, handle);
 }
 
 export function loginUser(inObj: Object){
@@ -205,6 +212,12 @@ export function loginUser(inObj: Object){
         reportError(curSession.userId, `connecting Twitch subs for ${curSession.name}`, err);
     }
     try {
+        if (kickPointsReady(curSession))
+            curSession.conKickPoints = connectKickPointsFor(curSession);
+    } catch (err) {
+        reportError(curSession.userId, `connecting Kick channel points for ${curSession.name}`, err);
+    }
+    try {
         resumeChatModes(curSession);
     } catch (err) {
         reportError(curSession.userId, `resuming chat modes for ${curSession.name}`, err);
@@ -254,6 +267,13 @@ export function logoutUser(id: number){
     } catch (err) {
         console.log("Fourthwall disconnect failed:", err);
     }
+    try {
+        if (curSession.conKickPoints)
+            curSession.conKickPoints.disconnect();
+    } catch (err) {
+        console.log("Kick channel points disconnect failed:", err);
+    }
+    forgetKickPoints(id);
     sessions.splice(curIndex,1);
     console.log(`${curSession.name} has logged out!`);
 }

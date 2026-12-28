@@ -177,6 +177,7 @@ export interface TimerUserSession {
     conSL?: any
     conTwitchSubs?: any
     conFW?: any
+    conKickPoints?: any
 }
 
 export interface TimerWebSocket extends WebSocket {
