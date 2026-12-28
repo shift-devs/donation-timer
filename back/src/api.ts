@@ -31,6 +31,7 @@ import { handle } from "./events";
 import { runCommandLine } from "./runCommand";
 import { startSlophouseFeed } from "./platforms/slophouseFeed";
 import { normalizeLocalVoices, parseLocalVoicesLink, localVoicesStatus, checkLocalVoices, schizoByLocalVoices, speakSchizoLocal, startLocalVoicesChecks, resetLocalVoices, pairLocalVoices } from "./platforms/localVoices";
+import { fwMessagesView, setFwMessages, testFwMessage } from "./platforms/fwMessages";
 import { handleSlophouseHttp, normalizeSlophouse, newSlophouseSecret, slophouseStatus } from "./platforms/slophouse";
 
 let wss: WebSocket.Server;
@@ -178,6 +179,8 @@ function wsSync(ws: TimerWebSocket) {
                     error: curSession.fourthwallError || "",
                     lastOkAt: curSession.fourthwallLastOkAt || 0 // last successful credential-verifying poll
                 },
+                // reading out checkout messages: the switch and how it's going
+                fwMessages: fwMessagesView(curSession),
                 // the account the app speaks and moderates as. the tokens never leave the server; the ui
                 // needs only whether it's authorized, who as, and whether it's still mid-authorize.
                 twitchBot: {
@@ -785,6 +788,15 @@ export function startApi(){
                         }
                         if (config.check)
                             void recheck();
+                    } else if (platform === "fwmessages") {
+                        // { on } switches reading out checkout messages, { test } reads a made-up one
+                        if (typeof config.on === "boolean") {
+                            const fmSession = curSession;
+                            setFwMessages(fmSession, config.on);
+                            if (config.on)
+                                void checkLocalVoices(fmSession).then(() => emitSync(fmSession.userId), () => {});
+                        } else if (config.test)
+                            testFwMessage(curSession);
                     } else if (platform === "fourthwall") {
                         if (curSession.conFW)
                             curSession.conFW.disconnect();

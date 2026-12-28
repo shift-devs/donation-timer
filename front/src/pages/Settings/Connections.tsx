@@ -149,6 +149,8 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 	const lv = conns.localvoices || {};
 	const lvSet = !!lv.url;
 	const [lvLink, setLvLink] = useState("");
+	// reading out the message a fourthwall buyer leaves at checkout, through that same local voices
+	const fm = conns.fwMessages || {};
 	const [lvCode, setLvCode] = useState("");
 	const pairLv = () => { setConnection(ws, "localvoices", { pair: lvCode }); setLvCode(""); };
 	// shown until it's connected, and again if it stops working (pairing again fixes a changed key)
@@ -343,6 +345,44 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 									{fwConfigured ? "Reconnect" : "Connect"}
 								</Button>
 							</HStack>
+							{fwConfigured && (
+								<>
+									<HStack justify="space-between">
+										<Text>Read out checkout messages</Text>
+										<Switch isChecked={!!fm.on} onChange={(e) => setConnection(ws, "fwmessages", { on: e.target.checked })} />
+									</HStack>
+									<Text fontSize="xs" color="subtle">
+										When a buyer leaves a message at checkout, Local Voices reads it with the nickname they
+										typed ("someone" if it's blank), after the purchase alert and any paid TTS. It goes
+										through Local Voices' word filter. Links, emails and long numbers aren't read, and long
+										messages are cut to about 200 characters. Only orders that come in while it's on are read.
+									</Text>
+									<ErrorBox
+										show={!!fm.on && !lvSet}
+										text="Local Voices isn't connected yet. Pair it under Local Voices below, or nothing will be read."
+									/>
+									<ErrorBox
+										show={lvSet && !!(fm.error || (fm.on && lv.error))}
+										text={`${fm.error || lv.error || ""}${fm.waiting ? ` (${fm.waiting} waiting, still trying)` : ""}`}
+									/>
+									{fm.last && (
+										<Text fontSize="xs" color="subtle">
+											Last message: {fm.last.by}, {ago(fm.last.at)}
+											{fm.last.result ? `. Not read: ${fm.last.result}` : ", sent to Local Voices"}
+										</Text>
+									)}
+									<Button
+										size="xs"
+										variant="link"
+										colorScheme="purple"
+										alignSelf="flex-start"
+										isDisabled={!lvSet}
+										onClick={() => setConnection(ws, "fwmessages", { test: true })}
+									>
+										read a test message (plays on stream)
+									</Button>
+								</>
+							)}
 							{fwConfigured && (
 								<Button
 									size="xs"
