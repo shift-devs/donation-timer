@@ -4,6 +4,7 @@ import { FW_POLL_TIME, FW_UNITS_POLL_TIME, FW_UNITS_NUDGE_TIME, FW_UNITS_RETRY_T
 import { emitSync, emitFwAlert, emitFwActivity } from "../bus";
 import { diag } from "../diag";
 import { creditBoardOrder } from "../boxBoard";
+import { readOrderMessage } from "./fwMessages";
 
 const FW_API = "https://api.fourthwall.com/open-api/v1.0";
 
@@ -431,7 +432,8 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
             // gated on the shown product's toggle — if its alert is turned off, stay silent (orders with no
             // product line can't be toggled, so those always alert).
             const shownId = offers.length ? offers[0].id : "";
-            if (!shownId || alertsEnabledFor(session, shownId)){
+            const alerted = !shownId || alertsEnabledFor(session, shownId);
+            if (alerted){
                 const alertSound = soundForOffers(session, offers);
                 emitFwAlert(session.userId, {
                     name: o.username || "Someone",
@@ -445,6 +447,8 @@ export function connectFourthwall(session: TimerUserSession, emit: (e: TimerEven
                     shadow: shadowForOffers(session, offers),
                 });
             }
+            // the message they left, read out after the alert if that's switched on
+            readOrderMessage(session, o, alerted);
         }
         for (const o of rows) // advance cursor past the newest we saw
             if (o.createdAt && o.createdAt > ordersCursor)
