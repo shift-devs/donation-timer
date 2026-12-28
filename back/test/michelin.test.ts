@@ -4,11 +4,12 @@ import assert from "node:assert/strict";
 import http from "http";
 import { AddressInfo } from "net";
 import { TimerUserSession } from "../src/types";
+import { bus } from "../src/bus";
 import { normalizeSlophouse, newSlophouseSecret, handleSlophouseHttp, SLOPHOUSE_TIMER_PATH, SLOPHOUSE_MICHELIN_PATH } from "../src/platforms/slophouse";
-import { normalizeMichelinBox, noteGameOpen, michelinLive, michelinForGame, michelinPending, GAME_FRESH_MS, UNTAKEN_REFUND_MS, MICHELIN_IDS } from "../src/michelin";
+import { normalizeMichelinBox, noteGameOpen, gameOnTv, michelinLive, michelinForGame, michelinPending, GAME_FRESH_MS, UNTAKEN_REFUND_MS, MICHELIN_IDS } from "../src/michelin";
 import {
     normalizeMysteryBox, normalizeWonderBox, openMysteryBox, boxCount, grantMysteryBox, openBlockedBy, endMysteryBox,
-    creditGiftedSubs, handleMysteryBoxChat, expireMichelinOpens, settleMichelinOpen, normalizePrizes, getMysteryBox,
+    creditGiftedSubs, handleMysteryBoxChat, remindUnopened, expireMichelinOpens, settleMichelinOpen, normalizePrizes, getMysteryBox,
 } from "../src/mysterybox";
 
 let nextId = 5000;
@@ -341,4 +342,28 @@ test("the game reads each viewer's unopened michelin box count", () => {
     const s = session({ mode: "on" });
     (s as any).michelinBoxes = { ann: { name: "Ann", count: 3 }, bob: { name: "Bob", count: 0 } };
     assert.deepEqual(michelinForGame(s).boxes, { ann: 3 }, "only viewers who hold one");
+});
+
+test("nobody is told to send a box to the kitchen while the game shows videos", () => {
+    const s = session();
+    (s as any).michelinBoxes = { ann: { name: "ann", count: 19 }, bob: { name: "bob", count: 2 } };
+    (s as any).mysteryBoxes = { ann: { name: "ann", count: 3 } };
+    const said: string[] = [];
+    const hear = (id: number, line: string) => { if (id === s.userId) said.push(line); };
+    bus.on("terminalLine", hear);
+    try {
+        noteGameOpen(s, "1", "1.0.1", Date.now(), "1");
+        assert.equal(gameOnTv(s), true);
+        assert.equal(michelinLive(s), true, "the kitchen still counts as open, so mystery boxes stay off");
+        remindUnopened(s, "ann", "ann", "hello");
+        assert.deepEqual(said, []);
+        // back to cooking: the reminder works again, and the quiet spell didn't use up its turn
+        noteGameOpen(s, "1", "1.0.1");
+        assert.equal(gameOnTv(s), false);
+        remindUnopened(s, "ann", "ann", "hello");
+        assert.equal(said.length, 1);
+        assert.match(said[0], /19 unopened Michelin boxes/);
+    } finally {
+        bus.off("terminalLine", hear);
+    }
 });

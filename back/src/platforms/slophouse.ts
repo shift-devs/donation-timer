@@ -371,7 +371,7 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
             observeState(s);
             // the game says whether its kitchen is open (twitch plays), which is what switches michelin boxes on
             // and mystery boxes off (michelin.ts). a game too old to say leaves it as it was.
-            if (noteGameOpen(s, u.searchParams.get("open"), u.searchParams.get("v"))){
+            if (noteGameOpen(s, u.searchParams.get("open"), u.searchParams.get("v"), Date.now(), u.searchParams.get("tv"))){
                 pushMysteryBox(s);
                 emitSync(s.userId);
             }
