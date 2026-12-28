@@ -14,6 +14,8 @@ import { normalizeBoxBoard, boxBoardView, resetBoxBoard, runBoxBoardCommand } fr
 import { normalizeChatPermissions, mergeChatPermissions } from "./chatPermissions";
 import { normalizeFiresale, firesaleView, startFiresale, stopFiresale, declareFiresaleWinner, endRun, pushFiresale, runFiresaleCommand } from "./firesale";
 import { updateGiveawayWin, deleteGiveawayWin } from "./giveaways";
+import { pickBoxProfile, setBoxCategories, normalizeBoxCategories } from "./boxCategories";
+import { searchCategories } from "./platforms/twitchCategory";
 import { BoxKind, expireMichelinOpens } from "./mysterybox";
 import { normalizeMichelinBox, michelinLive, gameOpenView, michelinPending } from "./michelin";
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
@@ -144,6 +146,8 @@ function wsSync(ws: TimerWebSocket) {
             mysterybox: mysteryBoxView(curSession),
             mysteryBoxSettings: curSession.mysteryBoxSettings || {},
             wonderBoxSettings: curSession.wonderBoxSettings || {},
+            // box profiles that follow the twitch category: the links, the category now and who switched last
+            boxCategories: { ...normalizeBoxCategories(curSession.boxCategories), ready: twitchSubsReady(curSession), error: curSession.twitchCategoryError || "" },
             // the michelin box tab: its settings, whether it's on right now and what the game last said, and the
             // boxes on their way to the kitchen
             michelinBoxSettings: curSession.michelinBoxSettings || {},
@@ -924,11 +928,12 @@ export function startApi(){
                 }
                 case "setMysteryBoxSettings": {
                     // merged onto what's stored, so the tab can push one field (or just the prize list)
-                    // without resending the rest
+                    // without resending the rest. the profile in play isn't the tab's to send (setBoxProfile is):
+                    // a tab saving a rarity it had open would otherwise undo a category's switch
                     const patch = jData.settings && typeof jData.settings === "object" && !Array.isArray(jData.settings)
                         ? jData.settings
                         : {};
-                    curSession.mysteryBoxSettings = normalizeMysteryBox({ ...(curSession.mysteryBoxSettings || {}), ...patch });
+                    curSession.mysteryBoxSettings = normalizeMysteryBox({ ...(curSession.mysteryBoxSettings || {}), ...patch, activeProfile: curSession.mysteryBoxSettings?.activeProfile });
                     // the look and the prize art ride the mysterybox payload, so a source already in the scene
                     // picks a change up immediately rather than at the next force sync
                     pushMysteryBox(curSession);
@@ -939,9 +944,27 @@ export function startApi(){
                     const patch = jData.settings && typeof jData.settings === "object" && !Array.isArray(jData.settings)
                         ? jData.settings
                         : {};
-                    curSession.wonderBoxSettings = normalizeWonderBox({ ...(curSession.wonderBoxSettings || {}), ...patch });
+                    curSession.wonderBoxSettings = normalizeWonderBox({ ...(curSession.wonderBoxSettings || {}), ...patch, activeProfile: curSession.wonderBoxSettings?.activeProfile });
                     pushMysteryBox(curSession);
                     break;
+                }
+                case "setBoxProfile":
+                    // the "Playing" picker on either box's tab
+                    pickBoxProfile(curSession, jData.box, jData.profile);
+                    break;
+                case "setBoxCategories":
+                    setBoxCategories(curSession, jData.settings);
+                    break;
+                case "searchTwitchCategories": {
+                    const query = typeof jData.query === "string" ? jData.query : "";
+                    const reply = (categories: any[], error = "") => {
+                        if (ws.readyState === WebSocket.OPEN)
+                            ws.send(JSON.stringify({ twitchCategories: { query, categories, error } }));
+                    };
+                    searchCategories(curSession, query)
+                        .then((found) => reply(found))
+                        .catch((err) => reply([], err && err.response ? describeTwitchSubsError(err) : (err && err.message) || "Couldn't search Twitch."));
+                    return;
                 }
                 case "setMichelinBoxSettings": {
                     // the michelin box tab, same arrangement again

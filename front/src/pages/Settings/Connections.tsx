@@ -585,6 +585,8 @@ const Connections: React.FC<{ ws: any; settings: any }> = ({ ws, settings }) => 
 							<Text fontSize="sm" color="muted">
 								The same approval also lets the Mystery Box tab hear <b>channel point redemptions</b>.
 								If you approved this before that was added, authorize again to turn it on.
+								It also tells the timer your category, for box profiles that switch with it; that part
+								needs no new approval.
 								{tsAuthorized && (ts.pointsOk ? " Channel points: listening." : ts.pointsError ? ` Channel points: ${ts.pointsError}` : "")}
 							</Text>
 							<ErrorBox show={tsAuthorized && !settings.twitchSubsStatus} text={tsError} />

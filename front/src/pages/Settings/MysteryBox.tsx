@@ -16,6 +16,7 @@ import {
 } from "@chakra-ui/react";
 import {
 	setMysteryBoxSettings,
+	setBoxProfile,
 	giveMysteryBox,
 	giveRaygun,
 	giveThundergun,
@@ -43,9 +44,17 @@ import { BASE_URL } from "../../Consts";
 import { canonMysteryBox, canonMichelinBox, countdown, MIN_SPIN_TILES, MAX_SPIN_TILES } from "../../mysterybox";
 import { SOUND_OPTIONS } from "./EffectFields";
 import PrizeList from "./PrizeList";
+import BoxCategories, { ProfileSetBy } from "./BoxCategories";
 import { useSyncedDraft } from "./useSyncedDraft";
 import Tick from "./Tick";
 import WalletList, { useWalletRows } from "./WalletList";
+
+// the profile in play isn't part of the draft: the twitch category can change it too, so it's read off the
+// server's copy and set with its own message
+const canonDraft = (raw: any) => {
+	const { activeProfile, ...rest } = canonMysteryBox(raw);
+	return rest;
+};
 
 // The mystery box is earned from bingo, gifted subs, channel points and raffles (firesales earn the wonder box
 // now — see WonderBox.tsx). The holder spends it with "!mb open" in chat, which takes over the /mysterybox
@@ -55,7 +64,9 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 	const toast = useToast();
 
 	const send = useCallback((next: any) => setMysteryBoxSettings(ws, next), [ws]);
-	const { draft, patch } = useSyncedDraft(settings.mysteryBoxSettings, canonMysteryBox, send);
+	const { draft, patch } = useSyncedDraft(settings.mysteryBoxSettings, canonDraft, send);
+	const activeProfile: string = (settings.mysteryBoxSettings && settings.mysteryBoxSettings.activeProfile) || "";
+	const onProfile = useCallback((profile: string) => setBoxProfile(ws, "mystery", profile), [ws]);
 	const onTest = useCallback((id: string) => testMysteryBox(ws, id, "mystery"), [ws]);
 	// the michelin box's gift switch takes gifted subs over while twitch plays is on
 	const miGifts = (() => { const m = canonMichelinBox(settings.michelinBoxSettings); return m.enabled && m.giftSubs; })();
@@ -468,9 +479,16 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 				blurb="banked — each one blocks that person's next timeout from the bot" />
 
 			{/* ---- the prizes ---- */}
+			<HStack spacing={2} mb={2} wrap="wrap">
+				<Text fontWeight="bold">Profile</Text>
+				<Badge colorScheme="blue" textTransform="none">{activeProfile || "no profile"}</Badge>
+				<ProfileSetBy settings={settings} box="mystery" />
+			</HStack>
+			<BoxCategories ws={ws} settings={settings} />
 			<PrizeList
 				prizes={draft.prizes}
-				activeProfile={draft.activeProfile}
+				activeProfile={activeProfile}
+				onProfile={onProfile}
 				patch={patch}
 				onTest={onTest}
 				events={events}

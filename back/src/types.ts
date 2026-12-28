@@ -106,6 +106,10 @@ export interface TimerUserSession {
     michelinBoxSettings: any
     michelinBoxes: any
     michelinPending: any
+    // which twitch category plays which box profile, and the last category seen (see boxCategories.ts). persisted.
+    boxCategories: any
+    // why the category couldn't be read, for the dashboard. transient
+    twitchCategoryError?: string
     // cumulative gift sub tallies toward the next box, same shape again. persisted: it's half-earned
     giftSubProgress: any
     // the box being opened right now: the reel, who is opening it, which prize it lands on. transient, like

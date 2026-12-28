@@ -1,10 +1,17 @@
 import React, { useCallback, useState } from "react";
 import { Badge, Box, Button, Checkbox, Code, Flex, HStack, Input, Select, Switch, Text, VStack } from "@chakra-ui/react";
-import { setWonderBoxSettings, giveMysteryBox, testMysteryBox, stopMysteryBox } from "../../Api";
+import { setWonderBoxSettings, setBoxProfile, giveMysteryBox, testMysteryBox, stopMysteryBox } from "../../Api";
 import NumberField from "../../NumberField";
 import { canonWonderBox, canonMysteryBox, prizeProfiles, inActiveProfile } from "../../mysterybox";
+import { ProfileSetBy } from "./BoxCategories";
 import { SOUND_OPTIONS } from "./EffectFields";
 import { useSyncedDraft } from "./useSyncedDraft";
+
+// the profile in play is read off the server's copy, not the draft (see MysteryBox.tsx)
+const canonDraft = (raw: any) => {
+	const { activeProfile, ...rest } = canonWonderBox(raw);
+	return rest;
+};
 
 // The wonder box: a mystery box with its own prizes and its own wallet, earned by FIRESALES (the mystery box
 // keeps everything else). It spins on the same /mysterybox source with the mystery box's reel settings and
@@ -12,7 +19,8 @@ import { useSyncedDraft } from "./useSyncedDraft";
 // ("Wonder boxes" effect). Everything here applies immediately — no Save.
 const WonderBox: React.FC<{ ws: any; settings: any; run: any; products: any[] | null }> = ({ ws, settings, run, products }) => {
 	const send = useCallback((next: any) => setWonderBoxSettings(ws, next), [ws]);
-	const { draft, patch } = useSyncedDraft(settings.wonderBoxSettings, canonWonderBox, send);
+	const { draft, patch } = useSyncedDraft(settings.wonderBoxSettings, canonDraft, send);
+	const activeProfile: string = (settings.wonderBoxSettings && settings.wonderBoxSettings.activeProfile) || "";
 	const [giveName, setGiveName] = useState("");
 	const [giveCount, setGiveCount] = useState(1);
 	const [openPrize, setOpenPrize] = useState("");
@@ -37,10 +45,10 @@ const WonderBox: React.FC<{ ws: any; settings: any; run: any; products: any[] | 
 	const outstanding = owners.reduce((sum, o) => sum + o.count, 0);
 	// the prizes live on the Mystery Box tab; this box reads them at their Wonder rarity
 	const prizes: any[] = canonMysteryBox(settings.mysteryBoxSettings).prizes;
-	const liveW = (p: any) => p.enabled && p.wonderWeight > 0 && inActiveProfile(draft.activeProfile, p);
+	const liveW = (p: any) => p.enabled && p.wonderWeight > 0 && inActiveProfile(activeProfile, p);
 	const inPlay = prizes.filter(liveW);
 	const total = inPlay.reduce((sum, p) => sum + p.wonderWeight, 0);
-	const profiles = prizeProfiles(prizes, draft.activeProfile);
+	const profiles = prizeProfiles(prizes, activeProfile);
 
 	return (
 		<Box maxW="960px" mx="auto" textAlign="left">
@@ -146,7 +154,7 @@ const WonderBox: React.FC<{ ws: any; settings: any; run: any; products: any[] | 
 				</Flex>
 				<Flex align="center" gap={2} mb={3} wrap="wrap">
 					<Text fontSize="sm" color="muted">Playing</Text>
-					<Select size="sm" maxW="220px" value={draft.activeProfile} onChange={(e) => patch({ activeProfile: e.target.value })}>
+					<Select size="sm" maxW="220px" value={activeProfile} onChange={(e) => setBoxProfile(ws, "wonder", e.target.value)}>
 						<option value="">(no profile — just the always-on prizes)</option>
 						{profiles.map((n) => (
 							<option key={n} value={n}>{n}</option>
@@ -155,6 +163,10 @@ const WonderBox: React.FC<{ ws: any; settings: any; run: any; products: any[] | 
 					<Badge colorScheme={inPlay.length ? "green" : "red"}>
 						{inPlay.length} prize{inPlay.length === 1 ? "" : "s"} in play
 					</Badge>
+					<ProfileSetBy settings={settings} box="wonder" />
+					<Text fontSize="xs" color="subtle">
+						Switching with your Twitch category is set up on the Mystery Box tab.
+					</Text>
 				</Flex>
 				{!inPlay.length && (
 					<Text fontSize="sm" color="red.300">

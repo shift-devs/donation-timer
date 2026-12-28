@@ -114,6 +114,30 @@ voice PC on port 7861; if it can't, pairing by code uses Local Voices' internet 
 when Local Voices restarts, and the timer finds the new one by itself (paired by code only, not with a pasted link).
 Emoji-only lines are skipped. When a prize starts in the browser voice, the dashboard's terminal says why.
 
+## Box profiles that follow the Twitch category
+
+A prize on the Mystery Box tab can belong to a **profile**, and only the prizes in the profile being played (plus the
+ones in no profile) can be won. Changing category on Twitch can switch the profile by itself.
+
+1. Settings → Connections → **Twitch — active subs** has to be authorized. If it already is, there's nothing to redo.
+2. Settings → **Mystery Box** → *Switch profile with the Twitch category*: search for a category, or **Add current
+   category**, and pick the profile it plays.
+3. Turn the switch on.
+
+- It switches the mystery box and the wonder box; untick either to leave it alone.
+- A category that isn't linked keeps whatever is playing, unless **Any other category** is set to switch to a profile.
+  Having no category at all changes nothing.
+- A profile picked by hand stays until the category next changes. A reconnect, a restart or a new stream title doesn't
+  undo it. A category changed while the timer was down is picked up when it's back.
+- Turning it on, or changing which profile the current category plays, applies right away.
+- A box that's already spinning finishes on the prizes it started with. Boxes and items people hold aren't touched, and
+  nothing here changes the clock.
+- Both tabs show the profile in play and whether the category or a person set it. Each switch is a line in the log.
+- Michelin boxes have no profiles. During Twitch Plays they're still the ones that open; the mystery and wonder box
+  profiles can switch in the background and are ready when it ends.
+- Changes come in over the Twitch connection that hears channel points, usually within seconds, and the category is
+  also read once a minute in case one was missed. No public address is needed.
+
 ## Michelin boxes (Hell's Slophouse's Twitch Plays)
 
 A third box next to the mystery box and the wonder box (Settings → **Michelin Box**). It spins on the same

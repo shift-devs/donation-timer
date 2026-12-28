@@ -214,6 +214,12 @@ export const USER_TABLE = {
         allowNull: false,
         defaultValue: []
     },
+    // which twitch category plays which box profile (see migration add-box-categories)
+    boxCategories: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: {}
+    },
     // gift subs counted toward a box in cumulative mode (see migration add-gift-sub-progress)
     giftSubProgress: {
         type: DataTypes.JSONB,
@@ -379,6 +385,7 @@ export async function dbCreate(inObj: Object){
         michelinBoxSettings: lvObj.michelinBoxSettings,
         michelinBoxes: lvObj.michelinBoxes,
         michelinPending: lvObj.michelinPending,
+        boxCategories: lvObj.boxCategories,
         giftSubProgress: lvObj.giftSubProgress,
         dropSettings: lvObj.dropSettings,
         dropState: lvObj.dropState,
@@ -446,6 +453,7 @@ export async function dbUpdate(sessions: TimerUserSession[]){
                 michelinBoxSettings: curSession.michelinBoxSettings,
                 michelinBoxes: curSession.michelinBoxes,
                 michelinPending: curSession.michelinPending,
+                boxCategories: curSession.boxCategories,
                 giftSubProgress: curSession.giftSubProgress,
                 dropSettings: curSession.dropSettings,
                 dropState: curSession.dropState,

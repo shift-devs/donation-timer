@@ -19,8 +19,12 @@ import { diag } from "../diag";
 // redirect urls, and this app is served over plain http on a lan address, so a callback can't be registered
 // at all. the device flow needs no redirect url — twitch hands us a short code, the streamer types it in on
 // any device, and we poll until they've approved.
-const HELIX = "https://api.twitch.tv/helix";
-const OAUTH = "https://id.twitch.tv/oauth2";
+// an object so the tests can point it at a fake twitch
+export const TWITCH_HOSTS = {
+    helix: "https://api.twitch.tv/helix",
+    oauth: "https://id.twitch.tv/oauth2",
+    eventsub: "wss://eventsub.wss.twitch.tv/ws",
+};
 export const TWITCH_SUBS_SCOPE = "channel:read:subscriptions";
 // the same authorization also hears channel point redemptions (twitchPoints.ts). it's asked for alongside, but
 // not REQUIRED: a token granted before it was added still reads subs fine, and twitchPoints.ts says on the tab
@@ -70,7 +74,7 @@ export async function startTwitchSubsDeviceAuth(session: TimerUserSession){
     const t = (session.connections && session.connections.twitchSubs) || {};
     if (!t.clientId)
         throw new Error("Save the Client ID first.");
-    const res = await axios.post(`${OAUTH}/device`, new URLSearchParams({
+    const res = await axios.post(`${TWITCH_HOSTS.oauth}/device`, new URLSearchParams({
         client_id: t.clientId,
         scopes: ASK_SCOPES,
     }).toString(), {
@@ -120,7 +124,7 @@ export async function pollTwitchSubsDeviceAuth(session: TimerUserSession): Promi
         body.client_secret = t.clientSecret;
     let res;
     try {
-        res = await axios.post(`${OAUTH}/token`, new URLSearchParams(body).toString(), {
+        res = await axios.post(`${TWITCH_HOSTS.oauth}/token`, new URLSearchParams(body).toString(), {
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             timeout: FW_HTTP_TIMEOUT,
         });
@@ -140,7 +144,7 @@ export async function pollTwitchSubsDeviceAuth(session: TimerUserSession): Promi
     }
     // validate tells us who the token belongs to and which scopes it really carries, so a missing scope is
     // caught here rather than surfacing as a confusing 401 on the first poll
-    const v = await axios.get(`${OAUTH}/validate`, {
+    const v = await axios.get(`${TWITCH_HOSTS.oauth}/validate`, {
         headers: { Authorization: `OAuth ${accessToken}` },
         timeout: FW_HTTP_TIMEOUT,
     });
@@ -160,7 +164,7 @@ export async function pollTwitchSubsDeviceAuth(session: TimerUserSession): Promi
 // persisting something that dies in a few hours.
 export async function freshAccessToken(session: TimerUserSession): Promise<string> {
     const t = session.connections.twitchSubs;
-    const res = await axios.post(`${OAUTH}/token`, new URLSearchParams({
+    const res = await axios.post(`${TWITCH_HOSTS.oauth}/token`, new URLSearchParams({
         client_id: t.clientId,
         client_secret: t.clientSecret,
         grant_type: "refresh_token",
@@ -183,7 +187,7 @@ export async function freshAccessToken(session: TimerUserSession): Promise<strin
 // subscriber list itself
 export async function fetchActiveSubs(session: TimerUserSession, accessToken: string): Promise<{ total: number, points: number }> {
     const t = session.connections.twitchSubs;
-    const res = await axios.get(`${HELIX}/subscriptions`, {
+    const res = await axios.get(`${TWITCH_HOSTS.helix}/subscriptions`, {
         headers: { Authorization: `Bearer ${accessToken}`, "Client-Id": t.clientId },
         params: { broadcaster_id: t.broadcasterId, first: 1 },
         timeout: FW_HTTP_TIMEOUT,
