@@ -608,7 +608,7 @@ export function startApi(){
     // the ones on the event's layer, so a scene can hold several sources in different places and each event
     // renders to the one it names. "" is the default layer: a source url with no ?layer=, and an event that
     // names none. that pairing is what keeps a setup built before layers existed working untouched.
-    bus.on("playEvent", (id: number, payload: any) => {
+    const toEventSources = (id: number, payload: any, message: any) => {
         const layer = String((payload && payload.layer) || "");
         const clientsArr = Array.from(wss.clients);
         for (let i = 0; i < clientsArr.length; i++){
@@ -618,12 +618,14 @@ export function startApi(){
             if (String(ws.layer || "") !== layer)
                 continue;
             try {
-                ws.send(JSON.stringify({ playEvent: payload }));
+                ws.send(JSON.stringify(message));
             } catch (err) {
-                console.log("Failed to send a play event to a client:", err);
+                console.log("Failed to send an event clip to a client:", err);
             }
         }
-    });
+    };
+    bus.on("playEvent", (id: number, payload: any) => toEventSources(id, payload, { playEvent: payload }));
+    bus.on("preloadEvent", (id: number, payload: any) => toEventSources(id, payload, { preloadEvent: payload }));
 
     wss.on("connection", (ws: TimerWebSocket, req: any) => {
         console.log("A client has connected to the WSS backend!");
