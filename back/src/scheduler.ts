@@ -1,6 +1,6 @@
 import { TimerUserSession, TimerEvent } from "./types";
 import { sessions } from "./session";
-import { emitPlayEvent, emitTerminal, reportError } from "./bus";
+import { emitPlayEvent, emitPreloadEvent, emitTerminal, reportError } from "./bus";
 import { parseCommand } from "./commands";
 import { handle } from "./events";
 import { DONATION_SOURCES } from "./timerEvents";
@@ -85,6 +85,26 @@ function playPayload(ev: any) {
         startSec: ev.clipStartSec ?? null,
         endSec: ev.clipEndSec ?? null,
     };
+}
+
+// how long before a daily/once event its clip is sent ahead to the /events source. long enough for a big file
+// on a slow connection, short enough that the page isn't holding a clip in memory all day.
+const PRELOAD_LEAD_MS = 5 * 60 * 1000;
+
+// is one of this event's clock triggers coming up within the lead? the instant is asked for as of the END of
+// the lead: "today at 00:00" seen from 23:57 is the midnight already gone, not the one three minutes away.
+// endTime is when the countdown runs out: several events can share a time and split it by hours remaining, and
+// only the one that will actually play is worth the download.
+export function preloadDue(ev: any, now: number, endTime: number): boolean {
+    // youtube streams through its own player, so there is no file to fetch ahead
+    if (!ev || !ev.enabled || !ev.mediaSrc || ev.mediaKind === "youtube")
+        return false;
+    return (Array.isArray(ev.triggers) ? ev.triggers : []).some((t: any) => {
+        if (!t || (t.type !== "daily" && t.type !== "once"))
+            return false;
+        const instant = triggerInstant(t, now + PRELOAD_LEAD_MS);
+        return instant > now && instant <= now + PRELOAD_LEAD_MS && windowMatches(ev, endTime - instant);
+    });
 }
 
 // optional delayed terminal command: cmdDelaySec seconds into the clip, run ev.cmdText through the same
@@ -237,6 +257,10 @@ function tickSession(session: TimerUserSession, now: number, liveKeys: Set<strin
     for (const ev of events) {
         if (!ev || !ev.enabled)
             continue;
+        // repeated every tick on purpose: the page ignores a clip it already has, and a source opened or
+        // refreshed inside the lead still gets told
+        if (preloadDue(ev, now, session.endTime))
+            emitPreloadEvent(session.userId, playPayload(ev));
         for (const t of (Array.isArray(ev.triggers) ? ev.triggers : [])) {
             if (!t || (t.type !== "daily" && t.type !== "once")) // the rest are platform-driven
                 continue;

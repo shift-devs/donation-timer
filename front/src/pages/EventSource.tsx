@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as consts from "../Consts";
 import { parseYouTube } from "../youtube";
+import { playClip, preloadClip } from "../clipPlayer";
 
 // the OBS browser source for events. add this page as a Browser Source; the backend pushes {playEvent} messages
 // (scheduled or via the dashboard Test button) and we play the clip here. the page is a solid #00FF00 fill that OBS
@@ -194,6 +195,19 @@ const YouTubeClip: React.FC<{ item: PlayItem; onDone: () => void }> = ({ item, o
 	return <div ref={hostRef} style={{ width: "100%", maxWidth: "calc(100vh * 16 / 9)", aspectRatio: "16 / 9", pointerEvents: "none", opacity: showing ? 1 : 0 }} />;
 };
 
+// a media-folder file or a direct link. clipPlayer owns the element (it may already exist, half loaded, from
+// before the clip was due), so react only provides the box it sits in.
+const FileClip: React.FC<{ item: PlayItem; onDone: () => void }> = ({ item, onDone }) => {
+	const hostRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!hostRef.current)
+			return;
+		return playClip(hostRef.current, { ...item, kind: item.kind === "video" ? "video" : "audio" }, onDone);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [item.nonce]);
+	return <div ref={hostRef} style={{ width: "100%", height: "100%" }} />;
+};
+
 const EventSource: React.FC = () => {
 	const params = new URLSearchParams(window.location.search);
 	const token = params.get("token");
@@ -213,6 +227,9 @@ const EventSource: React.FC = () => {
 
 		ws.onmessage = (event: any) => {
 			const response = JSON.parse(event.data);
+			// a scheduled clip that's due in a few minutes
+			if (response.preloadEvent && response.preloadEvent.src && response.preloadEvent.kind !== "youtube")
+				preloadClip(response.preloadEvent.kind === "video" ? "video" : "audio", response.preloadEvent.src);
 			// this page only cares about play commands; the settings sync payload is ignored
 			if ("playEvent" in response && response.playEvent && response.playEvent.src) {
 				const p = response.playEvent;
@@ -271,45 +288,9 @@ const EventSource: React.FC = () => {
 
 	const clear = () => setItem(null);
 
-	// the clip trim for a media-folder file: seek to the start once the duration is known, and stop at the end.
-	// timeupdate fires ~4x a second, so the cut can land up to a frame or two late — close enough for a clip.
-	const trim = (it: PlayItem) => ({
-		onLoadedMetadata: (ev: React.SyntheticEvent<HTMLMediaElement>) => {
-			if (it.startSec)
-				try { ev.currentTarget.currentTime = it.startSec; } catch {}
-		},
-		onTimeUpdate: (ev: React.SyntheticEvent<HTMLMediaElement>) => {
-			if (it.endSec != null && ev.currentTarget.currentTime >= it.endSec)
-				clear();
-		},
-	});
-
 	return (
 		<div style={wrap}>
-			{item && item.kind === "video" && (
-				<video
-					key={item.nonce}
-					src={item.src}
-					autoPlay
-					playsInline
-					style={{ width: "100%", height: "100%", objectFit: "contain" }}
-					ref={(el) => { if (el) el.volume = item.volume; }}
-					onEnded={clear}
-					onError={clear}
-					{...trim(item)}
-				/>
-			)}
-			{item && item.kind === "audio" && (
-				<audio
-					key={item.nonce}
-					src={item.src}
-					autoPlay
-					ref={(el) => { if (el) el.volume = item.volume; }}
-					onEnded={clear}
-					onError={clear}
-					{...trim(item)}
-				/>
-			)}
+			{item && item.kind !== "youtube" && <FileClip key={item.nonce} item={item} onDone={clear} />}
 			{item && item.kind === "youtube" && <YouTubeClip key={item.nonce} item={item} onDone={clear} />}
 		</div>
 	);
