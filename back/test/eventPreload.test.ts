@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { preloadDue } from "../src/scheduler";
+import { preloadDue as due } from "../src/scheduler";
+
+const HOUR = 3600_000;
+const preloadDue = (ev: any, now: number, endTime = now + 100 * HOUR) => due(ev, now, endTime);
 
 const event = (trigger: any, extra: any = {}) => ({
     enabled: true, mediaSrc: "/media/clip.mp4", mediaKind: "video", triggers: [{ id: "t", ...trigger }], ...extra,
@@ -32,4 +35,13 @@ test("nothing to send for youtube, disabled, raffle-only or platform-triggered e
     assert.equal(preloadDue(event(midnight, { enabled: false }), now), false);
     assert.equal(preloadDue(event(midnight, { mediaSrc: "" }), now), false);
     assert.equal(preloadDue(event({ type: "gift" }), now), false);
+});
+
+test("of several clips at the same time, only the one whose hours-remaining window fits is sent", () => {
+    const now = at("2026-12-30T04:57:00Z"), instant = at("2026-12-30T05:00:00Z");
+    const low = event(midnight, { maxRemainingMs: 100 * HOUR }), high = event(midnight, { minRemainingMs: 100 * HOUR + 1 });
+    assert.equal(preloadDue(low, now, instant + 50 * HOUR), true);
+    assert.equal(preloadDue(high, now, instant + 50 * HOUR), false);
+    assert.equal(preloadDue(low, now, instant + 108 * HOUR), false);
+    assert.equal(preloadDue(high, now, instant + 108 * HOUR), true);
 });

@@ -93,7 +93,9 @@ const PRELOAD_LEAD_MS = 5 * 60 * 1000;
 
 // is one of this event's clock triggers coming up within the lead? the instant is asked for as of the END of
 // the lead: "today at 00:00" seen from 23:57 is the midnight already gone, not the one three minutes away.
-export function preloadDue(ev: any, now: number): boolean {
+// endTime is when the countdown runs out: several events can share a time and split it by hours remaining, and
+// only the one that will actually play is worth the download.
+export function preloadDue(ev: any, now: number, endTime: number): boolean {
     // youtube streams through its own player, so there is no file to fetch ahead
     if (!ev || !ev.enabled || !ev.mediaSrc || ev.mediaKind === "youtube")
         return false;
@@ -101,7 +103,7 @@ export function preloadDue(ev: any, now: number): boolean {
         if (!t || (t.type !== "daily" && t.type !== "once"))
             return false;
         const instant = triggerInstant(t, now + PRELOAD_LEAD_MS);
-        return instant > now && instant <= now + PRELOAD_LEAD_MS;
+        return instant > now && instant <= now + PRELOAD_LEAD_MS && windowMatches(ev, endTime - instant);
     });
 }
 
@@ -257,7 +259,7 @@ function tickSession(session: TimerUserSession, now: number, liveKeys: Set<strin
             continue;
         // repeated every tick on purpose: the page ignores a clip it already has, and a source opened or
         // refreshed inside the lead still gets told
-        if (preloadDue(ev, now))
+        if (preloadDue(ev, now, session.endTime))
             emitPreloadEvent(session.userId, playPayload(ev));
         for (const t of (Array.isArray(ev.triggers) ? ev.triggers : [])) {
             if (!t || (t.type !== "daily" && t.type !== "once")) // the rest are platform-driven
