@@ -17,6 +17,11 @@ export function emitPlayEvent(userId: number, payload: any) {
     bus.emit("playEvent", userId, payload);
 }
 
+// tell the same source(s) a clip is due shortly, so they can download it before it's needed.
+export function emitPreloadEvent(userId: number, payload: any) {
+    bus.emit("preloadEvent", userId, payload);
+}
+
 // purchase alert for this user's /fwalert browser source(s). api.ts routes it to page=fwalert clients only.
 export function emitFwAlert(userId: number, payload: any) {
     bus.emit("fwAlert", userId, payload);
