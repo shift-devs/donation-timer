@@ -22,6 +22,7 @@ const FETCH_LIMIT_MS = 4 * 60 * 1000;  // past this the download isn't going to 
 const MAX_BLOB_BYTES = 400 * 1024 * 1024;
 const KEEP_MS = 10 * 60 * 1000;        // drop a clip nobody has mentioned for this long
 const STUCK_RELOAD_MS = 8 * 1000;      // no picture AND nothing arriving: the connection is dead, open another
+const SLOW_START_MS = 18 * 1000;        // the same before anything has arrived: a disk waking up or a server converting
 const GIVE_UP_MS = 30 * 1000;          // standing still this long in one go: clear the source
 const RETRY_MS = 2 * 1000;             // between attempts after an outright error
 
@@ -174,7 +175,10 @@ export function playClip(host: HTMLElement, clip: Clip, onDone: () => void): () 
 		if (now - movedAt > GIVE_UP_MS) {
 			console.log(`gave up on ${clip.src}: no movement for ${GIVE_UP_MS / 1000}s`);
 			finish();
-		} else if (!retryTimer && now - movedAt > STUCK_RELOAD_MS && now - arrivedAt > STUCK_RELOAD_MS)
+			return;
+		}
+		const patience = el.readyState > 0 ? STUCK_RELOAD_MS : SLOW_START_MS;
+		if (!retryTimer && now - movedAt > patience && now - arrivedAt > patience)
 			reload();
 	};
 	const watchTimer = setInterval(watch, 250);
