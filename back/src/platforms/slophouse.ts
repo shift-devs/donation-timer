@@ -226,6 +226,11 @@ export function receiveSlophouseEvent(session: TimerUserSession, input: any, app
 // a grant is the game's own michelin box triggers (a perfect plate, the episode's MVP, !mib buy) putting the box in
 // the timer's wallet instead of the game's. retried with the same id until it lands, so each id counts once. 409 =
 // the timer isn't running michelin boxes (switched off on its tab): the game keeps the box itself.
+//
+//     {"mystery":{"id":"<the game's own id for it>","login":"ann","name":"Ann","n":3,"why":"Gassy Show #1"}}
+//
+// a prize paid in MYSTERY boxes (the clip show's top three), into the same wallet as every other mystery box. its own
+// key rather than a flag on "grant", so a timer without this refuses it instead of handing out michelin boxes.
 
 const LOGIN = /^[a-zA-Z0-9_]{1,25}$/;
 
@@ -246,6 +251,26 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
         if (cfg.seen.length > MAX_SEEN)
             cfg.seen.splice(0, cfg.seen.length - MAX_SEEN);
         return { status: 200, body: { ok: true, id, spent: spendShieldForGame(session, login) } };
+    }
+    if (e.mystery && typeof e.mystery === "object"){
+        const g = e.mystery;
+        const id = cleanText(g.id);
+        const login = String(g.login || "").trim().replace(/^@/, "");
+        const n = Number(g.n === undefined ? 1 : g.n);
+        if (!id || id.length > 64 || !LOGIN.test(login) || !Number.isInteger(n) || n < 1 || n > 10)
+            return { status: 400, body: { ok: false, error: "a mystery box prize needs an id, a twitch login and 1 to 10 boxes" } };
+        const cfg = cfgOf(session);
+        const key = `mb-grant:${id}`;
+        if (cfg.seen.includes(key))
+            return { status: 200, body: { ok: true, duplicate: true, id } };
+        cfg.seen.push(key);
+        if (cfg.seen.length > MAX_SEEN)
+            cfg.seen.splice(0, cfg.seen.length - MAX_SEEN);
+        const name = cleanText(g.name).slice(0, 25) || login;
+        const why = cleanText(g.why).slice(0, 60) || "won in Hell's Slophouse";
+        const held = grantMysteryBox(session, login, name, n, why);
+        chatSay(session, `@${login} won ${n === 1 ? "a mystery box" : `${n} mystery boxes`} (${why})! ${n === 1 ? "It's" : "They're"} in your wallet${held > n ? ` (${held} held)` : ""}.`);
+        return { status: 200, body: { ok: true, id, held } };
     }
     if (e.grant && typeof e.grant === "object"){
         const g = e.grant;

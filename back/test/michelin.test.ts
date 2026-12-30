@@ -162,6 +162,15 @@ test("the game's own box triggers land in the timer's wallet, once per id; switc
         assert.equal((await post(s.connections.slophouse.secret, { grant: { id: "g-2", login: "not a login!", n: 1 } })).status, 400);
         assert.equal((await post(off.connections.slophouse.secret, g)).status, 409);
         assert.equal((await post("nope-nope-nope-nope", g)).status, 401);
+        // a prize in mystery boxes goes in the mystery wallet, once per id, michelin boxes on or off
+        const m = { mystery: { id: "gs-1", login: "Dana_2", name: "Dana_2", n: 3, why: "Gassy Show #1" } };
+        assert.equal((await (await post(s.connections.slophouse.secret, m)).json()).held, 3);
+        assert.equal((await post(s.connections.slophouse.secret, m)).status, 200);
+        assert.equal(boxCount(s, "dana_2"), 3, "a retry doesn't add three more");
+        assert.equal(boxCount(s, "dana_2", "michelin"), 0, "and no michelin boxes");
+        assert.equal((await post(off.connections.slophouse.secret, m)).status, 200);
+        for (const bad of [{ id: "gs-2", login: "not a login!", n: 1 }, { id: "gs-3", login: "ann", n: 11 }, { login: "ann", n: 1 }])
+            assert.equal((await post(s.connections.slophouse.secret, { mystery: bad })).status, 400);
     } finally {
         server.close();
     }
