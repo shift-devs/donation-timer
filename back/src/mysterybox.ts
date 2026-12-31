@@ -3384,10 +3384,12 @@ export function remindUnopened(session: TimerUserSession, login: string, display
     const wcfg = wbSettings(session);
     const mi = miSettings(session);
     const kitchen = michelinLive(session);
-    const n = cfg.allowOpening && !kitchen ? boxCount(session, key) : 0;
-    const w = wcfg.enabled && wcfg.allowOpening && !kitchen ? boxCount(session, key, "wonder") : 0;
-    // nothing happens in the kitchen while the game shows videos, so nobody is told to send a box there
-    const m = kitchen && mi.allowOpening && !gameOnTv(session) ? boxCount(session, key, "michelin") : 0;
+    // while the game shows videos (SlopTV, the clip show) no box of any kind is worth a nudge. the game may call its
+    // kitchen closed then, which puts mystery and wonder boxes back on: they still open, chat just isn't pinged about it
+    const tv = gameOnTv(session);
+    const n = cfg.allowOpening && !kitchen && !tv ? boxCount(session, key) : 0;
+    const w = wcfg.enabled && wcfg.allowOpening && !kitchen && !tv ? boxCount(session, key, "wonder") : 0;
+    const m = kitchen && mi.allowOpening && !tv ? boxCount(session, key, "michelin") : 0;
     const doubles = ledgerCount(mbDoubleTime(session), key);
     if (n < 1 && w < 1 && m < 1 && doubles < 1)
         return;

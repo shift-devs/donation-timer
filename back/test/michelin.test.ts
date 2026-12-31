@@ -376,3 +376,33 @@ test("nobody is told to send a box to the kitchen while the game shows videos", 
         bus.off("terminalLine", hear);
     }
 });
+
+// the game reports its kitchen closed during SlopTV (open=0&tv=1), which puts mystery and wonder boxes back on
+test("no box reminders while the game shows videos with its kitchen closed", () => {
+    const s = session();
+    (s as any).mysteryBoxes = { ann: { name: "ann", count: 29 }, bob: { name: "bob", count: 2 } };
+    (s as any).wonderBoxes = { ann: { name: "ann", count: 1 } };
+    const said: string[] = [];
+    const hear = (id: number, line: string) => { if (id === s.userId) said.push(line); };
+    bus.on("terminalLine", hear);
+    try {
+        noteGameOpen(s, "0", "1.0.3", Date.now(), "1");
+        assert.equal(michelinLive(s), false);
+        remindUnopened(s, "ann", "ann", "hello");
+        remindUnopened(s, "bob", "bob", "hello");
+        assert.deepEqual(said, []);
+        assert.equal(openBlockedBy(s, "mystery"), "", "the boxes themselves still open");
+        // videos over and the kitchen still closed: reminders are back, and nobody's turn was used up
+        noteGameOpen(s, "0", "1.0.3");
+        remindUnopened(s, "ann", "ann", "hello");
+        assert.equal(said.length, 1);
+        assert.match(said[0], /29 unopened mystery boxes/);
+        // the game gone quiet for a while counts as no videos
+        noteGameOpen(s, "0", "1.0.3", Date.now() - 10 * 60 * 1000, "1");
+        remindUnopened(s, "bob", "bob", "hello");
+        assert.equal(said.length, 2);
+        assert.match(said[1], /2 unopened mystery boxes/);
+    } finally {
+        bus.off("terminalLine", hear);
+    }
+});
