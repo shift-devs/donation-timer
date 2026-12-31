@@ -31,7 +31,7 @@ import { testTimerEvent } from "./scheduler";
 import { runCommandLine } from "./runCommand";
 import { twitchBotReady, botChatMode, botSetChatMode, ChatModeField, describeError as describeBotError } from "./platforms/twitchBot";
 import { makeEquation } from "./algebra";
-import { miSettings, michelinLive, gameOnTv, michelinChatCommand, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
+import { miSettings, michelinPrizes, boxGame, gameNow, michelinLive, gameOnTv, michelinChatCommand, addMichelinOpen, michelinPending, waitingForKitchen, UNTAKEN_REFUND_MS, TAKEN_REFUND_MS, MichelinOpen } from "./michelin";
 import { ledgerKey as loginKey } from "./ledger";
 import { DEFAULT_QUICK_REVIVE, normalizeQuickRevive, isReviving, startQuickRevive, endQuickRevive, startChallenge, sayTime, randomChatter, setBoxPayer, shotLanded } from "./quickRevive";
 
@@ -505,7 +505,12 @@ export function foldWonderPrizes(mbCfg: any, rawWb: any): any {
 // a reel or shows odds reads the prizes through here, so the rest of the code doesn't care which box it is.
 export function boxPrizes(session: TimerUserSession, kind: BoxKind): any[] {
     if (kind === "michelin")
-        return miSettings(session).prizes; // its own list: the kitchen's events (michelin.ts)
+    {
+        // its own list: the events of whichever game is on (michelin.ts). a box that's spinning keeps the list it was
+        // opened on, even if the game changes before it lands
+        const mb = getMysteryBox(session);
+        return michelinPrizes(session, mb.phase !== "idle" && mb.kind === "michelin" && mb.game ? mb.game : boxGame(session));
+    }
     const prizes = mbSettings(session).prizes;
     return kind === "wonder" ? prizes.map((p: any) => ({ ...p, weight: p.wonderWeight })) : prizes;
 }
@@ -705,8 +710,17 @@ export function creditChannelPoints(session: TimerUserSession, login: any, displ
         return false;
     }
     const held = grantMysteryBox(session, key, who, cfg.pointsBoxes, "channel points");
-    chatSay(session, `@${who} redeemed ${cfg.pointsBoxes === 1 ? "a mystery box" : `${cfg.pointsBoxes} mystery boxes`}!${cfg.allowOpening ? ` Type !${cfg.command} open to open ${held === 1 ? "it" : "one"}` : " It's safe in your wallet until boxes can be opened"} — you have ${held}.`);
+    chatSay(session, `@${who} redeemed ${cfg.pointsBoxes === 1 ? "a mystery box" : `${cfg.pointsBoxes} mystery boxes`}!${howToOpen(session, held)} — you have ${held}.`);
     return true;
+}
+
+// how somebody who just got a mystery box opens it. during twitch plays !mb opens michelin boxes, so telling them to
+// type it only got them "you have no Michelin boxes"
+function howToOpen(session: TimerUserSession, held: number): string {
+    const cfg = mbSettings(session);
+    return !cfg.allowOpening ? " It's safe in your wallet until boxes can be opened"
+        : michelinLive(session) ? " It's safe in your wallet and opens when Twitch Plays is over"
+            : ` Type !${cfg.command} open to open ${held === 1 ? "it" : "one"}`;
 }
 
 // the bingo app on stream. it's a twitch extension ("Stream Bounty", puzzle-piece badge), not a chatter, so it
@@ -756,7 +770,7 @@ export function handleBingoChat(session: TimerUserSession, text: string): boolea
         return true;
     }
     const held = grantMysteryBox(session, key, name, n, `bingo winner #${place}`);
-    chatSay(session, `@${name} won bingo${place > 1 ? ` (#${place})` : ""} and gets ${n === 1 ? "a mystery box" : `${n} mystery boxes`}!${cfg.allowOpening ? ` Type !${cfg.command} open to open ${held === 1 ? "it" : "one"}` : " It's safe in your wallet until boxes can be opened"} — you have ${held}.`);
+    chatSay(session, `@${name} won bingo${place > 1 ? ` (#${place})` : ""} and gets ${n === 1 ? "a mystery box" : `${n} mystery boxes`}!${howToOpen(session, held)} — you have ${held}.`);
     return true;
 }
 
@@ -1105,8 +1119,8 @@ export function mysteryBoxView(session: TimerUserSession): any {
         // (one list serves both boxes, so it's the same art either way)
         // the michelin box has its own list (the kitchen's events): while one spins it's that list, idle both,
         // so the art is preloaded whichever box opens next
-        prizes: mb.phase !== "idle" && kind === "michelin" ? mi.prizes.map(art)
-            : mb.phase !== "idle" ? cfg.prizes.map(art) : cfg.prizes.map(art).concat(mi.enabled ? mi.prizes.map(art) : []),
+        prizes: mb.phase !== "idle" && kind === "michelin" ? boxPrizes(session, "michelin").map(art)
+            : mb.phase !== "idle" ? cfg.prizes.map(art) : cfg.prizes.map(art).concat(mi.enabled ? boxPrizes(session, "michelin").map(art) : []),
         kind,
         title: kind === "wonder" ? "WONDER BOX" : kind === "michelin" ? "MICHELIN BOX" : "MYSTERY BOX",
         // why "!mb open" is being turned away, if it is — the dashboard shows it so the operator isn't left
@@ -1292,6 +1306,8 @@ export function openBlockedBy(session: TimerUserSession, kind: BoxKind = "myster
             return mi.mode === "off" ? "Michelin boxes are switched off" : "Michelin boxes only open while the kitchen is open (Twitch Plays)";
     } else if (michelinLive(session))
         return `${boxWord(kind)}es are off while the kitchen is open — it's Michelin boxes (!${michelinChatCommand(session)} open) until Twitch Plays ends`;
+    if (kind === "michelin" && gameNow(session) === "lobby")
+        return "the next game is being picked, try again in a moment";
     if (isOpening(session))
         return "a box is already being opened";
     // one michelin box in the kitchen at a time: the next waits until the game has started the last one. (2026-12-17)
@@ -1365,6 +1381,7 @@ export function openMysteryBox(session: TimerUserSession, login: any, displayNam
     mb.nonce = (mb.nonce || 0) + 1;
     mb.phase = "spinning";
     mb.kind = kind;
+    mb.game = kind === "michelin" ? boxGame(session) : "";
     mb.opener = key;
     mb.openerName = who;
     mb.isTest = false;
@@ -1469,7 +1486,7 @@ function grantWeaponCharges(session: TimerUserSession, id: string, login: string
     const held = w.grant(session, login, name, n);
     emitTerminal(session.userId, `MICHELINBOX — ${name} got ${n} ${w.word}${n === 1 ? "" : " charges"} (${held} held).`, true);
     chatSay(session, w.cmd(session)
-        ? `@${name} you got ${n === 1 ? "a" : n} ${w.word}${n === 1 ? "" : " charges"} (${held} held) — !${w.cmd(session)}. It works in the kitchen during Twitch Plays.`
+        ? `@${name} you got ${n === 1 ? "a" : n} ${w.word}${n === 1 ? "" : " charges"} (${held} held) — !${w.cmd(session)}. It works in the game during Twitch Plays.`
         : `@${name} you got ${n === 1 ? "a" : n} ${w.word} (${held} held): it blocks the next hit on you, in chat or in the kitchen.`);
 }
 
@@ -1526,7 +1543,7 @@ function refundMichelin(session: TimerUserSession, o: MichelinOpen, why: string)
     const cmd = michelinChatCommand(session);
     const held = grantMysteryBox(session, o.login, o.by, 1, "", "michelin");
     emitTerminal(session.userId, `MICHELINBOX — ${o.by}'s ${o.title} didn't run in the kitchen (${why}). Their box is back; they hold ${held}.`);
-    chatSay(session, `@${o.by} your Michelin box (${o.title}) couldn't run in the kitchen, so you have it back — !${cmd} open to try again.`);
+    chatSay(session, `@${o.by} your Michelin box (${o.title}) couldn't run in the game, so you have it back${michelinLive(session) ? ` — !${cmd} open to try again.` : ". It opens again once Twitch Plays is back."}`);
 }
 
 // the game says what happened to a box it was handed: "taken" (it has it, waiting for the kitchen to be free),
@@ -1926,10 +1943,20 @@ function effectBoxKind(e: any): BoxKind {
     return e && (e.boxKind === "wonder" || e.boxKind === "michelin") ? e.boxKind : "mystery";
 }
 
+// "!mb open to open one", or when they can, if it's the other half of the stream's box
+function openHint(session: TimerUserSession, kind: BoxKind, verb: string): string {
+    const live = michelinLive(session);
+    if (kind !== "michelin" && live)
+        return "They open when Twitch Plays is over.";
+    if (kind === "michelin" && !live)
+        return "They open once Twitch Plays is on.";
+    return `!${kind === "michelin" ? michelinChatCommand(session) : boxSettings(session, kind).command} open to ${verb} one.`;
+}
+
 // a game's winner being paid its boxes, and told how to spend them
 function payGameBoxes(session: TimerUserSession, kind: BoxKind, login: string, name: string, n: number, why: string){
     const held = grantMysteryBox(session, login, name, n, why, kind);
-    chatSay(session, `@${name} you have ${held} ${boxesWord(kind, held)} — !${boxSettings(session, kind).command} open to open one.`);
+    chatSay(session, `@${name} you have ${held} ${boxesWord(kind, held)}. ${openHint(session, kind, "open")}`);
 }
 
 // the games in quickRevive.ts (the infection's rewards) pay boxes through this
@@ -2111,8 +2138,7 @@ export function applyEffect(session: TimerUserSession, prize: any, ctx?: EffectF
         // more of the same kind of box as the one that paid it
         const kind: BoxKind = !ctx && getMysteryBox(session).kind === "wonder" ? "wonder" : "mystery";
         const held = grantMysteryBox(session, who, r.name, e.boxes, prize.name || "a prize", kind);
-        const cfg = boxSettings(session, kind);
-        chatSay(session, `@${r.name || who} won ${e.boxes} more ${boxesWord(kind, e.boxes)} — !${cfg.command} open to spend one. ${held} in hand.`);
+        chatSay(session, `@${r.name || who} won ${e.boxes} more ${boxesWord(kind, e.boxes)}. ${openHint(session, kind, "spend")} ${held} in hand.`);
         return;
     }
     if (e.kind === "wonderBoxes" && e.boxes > 0){
@@ -2123,8 +2149,7 @@ export function applyEffect(session: TimerUserSession, prize: any, ctx?: EffectF
         if (!who || r.test)
             return;
         const held = grantMysteryBox(session, who, r.name, e.boxes, prize.name || "a prize", "wonder");
-        const cfg = wbSettings(session);
-        chatSay(session, `@${r.name || who} won ${e.boxes} ${boxesWord("wonder", e.boxes)} — !${cfg.command} open to spend one. ${held} in hand.`);
+        chatSay(session, `@${r.name || who} won ${e.boxes} ${boxesWord("wonder", e.boxes)}. ${openHint(session, "wonder", "spend")} ${held} in hand.`);
         return;
     }
     if (e.kind === "icestaff" && e.charges > 0){
@@ -3006,7 +3031,7 @@ export function runMysteryBoxCommand(session: TimerUserSession, cmd: { action: s
     // what a prize looks and sounds like — the effect fires for real, exactly as it would in front of chat
     const prize = cmd.name ? findPrize(session, cmd.name, kind) : null;
     if (cmd.name && !prize)
-        return { ok: false, message: `No prize called "${cmd.name}". Try: ${cfg.prizes.map((p: any) => p.name || p.id).join(", ") || "(none set up)"}.` };
+        return { ok: false, message: `No prize called "${cmd.name}". Try: ${boxPrizes(session, kind).map((p: any) => p.name || p.id).join(", ") || "(none set up)"}.` };
     return testMysteryBox(session, prize ? prize.id : "", kind);
 }
 
@@ -3025,6 +3050,7 @@ export function testMysteryBox(session: TimerUserSession, prizeId: string, kind:
     mb.nonce = (mb.nonce || 0) + 1;
     mb.phase = "spinning";
     mb.kind = kind;
+    mb.game = kind === "michelin" ? boxGame(session) : "";
     mb.opener = "test";
     mb.openerName = "TEST";
     mb.isTest = true; // a rehearsal changes the timer for real, but it must not announce itself to chat
@@ -3384,10 +3410,12 @@ export function remindUnopened(session: TimerUserSession, login: string, display
     const wcfg = wbSettings(session);
     const mi = miSettings(session);
     const kitchen = michelinLive(session);
-    const n = cfg.allowOpening && !kitchen ? boxCount(session, key) : 0;
-    const w = wcfg.enabled && wcfg.allowOpening && !kitchen ? boxCount(session, key, "wonder") : 0;
-    // nothing happens in the kitchen while the game shows videos, so nobody is told to send a box there
-    const m = kitchen && mi.allowOpening && !gameOnTv(session) ? boxCount(session, key, "michelin") : 0;
+    // while the game shows videos (SlopTV, the clip show) no box of any kind is worth a nudge. the game may call its
+    // kitchen closed then, which puts mystery and wonder boxes back on: they still open, chat just isn't pinged about it
+    const tv = gameOnTv(session);
+    const n = cfg.allowOpening && !kitchen && !tv ? boxCount(session, key) : 0;
+    const w = wcfg.enabled && wcfg.allowOpening && !kitchen && !tv ? boxCount(session, key, "wonder") : 0;
+    const m = kitchen && mi.allowOpening && !tv ? boxCount(session, key, "michelin") : 0;
     const doubles = ledgerCount(mbDoubleTime(session), key);
     if (n < 1 && w < 1 && m < 1 && doubles < 1)
         return;

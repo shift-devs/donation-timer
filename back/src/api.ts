@@ -17,7 +17,7 @@ import { updateGiveawayWin, deleteGiveawayWin } from "./giveaways";
 import { pickBoxProfile, setBoxCategories, normalizeBoxCategories } from "./boxCategories";
 import { searchCategories } from "./platforms/twitchCategory";
 import { BoxKind, expireMichelinOpens } from "./mysterybox";
-import { normalizeMichelinBox, michelinLive, gameOpenView, michelinPending } from "./michelin";
+import { normalizeMichelinBox, boxGame, michelinLive, gameOpenView, michelinPending } from "./michelin";
 import { normalizeMysteryBox, normalizeWonderBox, normalizeBoxes, mysteryBoxView, pushMysteryBox, grantMysteryBox, grantRaygun, grantThundergun, grantFirstAid, grantFuckYouGun, grantIceStaff, grantMonkeyBomb, grantDoubleTime, grantShield, renameOwner, clearGiftProgress, testMysteryBox, endMysteryBox, stopJukebox, stopSchizo } from "./mysterybox";
 import { testTimerEvent, firePlatformTriggers } from "./scheduler";
 import { sessions, getUserSession, loginUser, logoutUser, connectTwitchFor, connectStreamlabsFor, connectFourthwallFor, connectTwitchSubsFor, connectKickPointsFor } from "./session";
@@ -152,7 +152,7 @@ function wsSync(ws: TimerWebSocket) {
             // the michelin box tab: its settings, whether it's on right now and what the game last said, and the
             // boxes on their way to the kitchen
             michelinBoxSettings: curSession.michelinBoxSettings || {},
-            michelin: { live: michelinLive(curSession), game: gameOpenView(curSession), pending: michelinPending(curSession) },
+            michelin: { live: michelinLive(curSession), playing: boxGame(curSession), game: gameOpenView(curSession), pending: michelinPending(curSession) },
             // the quick revive challenge on that source (idle when there isn't one)
             quickRevive: quickReviveView(curSession),
             // the ledgers, for the dashboard tab's lists of who is holding what

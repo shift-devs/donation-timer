@@ -1,4 +1,5 @@
 import { TimerUserSession } from "./types";
+import { BOX_GAMES, GAME_BOX_IDS, gamePrizes, normalizeGameBoxes } from "./michelinGames";
 
 // the michelin box: a third box, next to the mystery box and the wonder box, for hell's slophouse (SHiFT's twitch
 // plays cooking game). it spins on the same /mysterybox source with the same reel, and it's kept in its own wallet
@@ -146,6 +147,8 @@ export function normalizeMichelinBox(raw: any): any {
         titleColor: color(r.titleColor, d.titleColor),
         pulseColor: color(r.pulseColor, d.pulseColor),
         prizes: normalizeMichelinPrizes(r.prizes),
+        // what the streamer changed on the other games' lists (michelinGames.ts)
+        games: normalizeGameBoxes(r.games),
     };
 }
 
@@ -159,16 +162,17 @@ export function miSettings(session: TimerUserSession): any {
 
 // the game reads every ~3 s while its link is live; a minute and a half of silence means it isn't there
 export const GAME_FRESH_MS = 90 * 1000;
-const gameSeen: { [userId: number]: { open: boolean, at: number, version: string, tv: boolean } } = {};
+const gameSeen: { [userId: number]: { open: boolean, at: number, version: string, tv: boolean, game: string } } = {};
 
 // the game's read said its kitchen is open (or closed). an old game that doesn't say leaves this alone.
 // tv: the game is showing videos (SlopTV or the clip show) and the kitchen stands still behind them
-export function noteGameOpen(session: TimerUserSession, open: any, version?: any, now = Date.now(), tv?: any){
+export function noteGameOpen(session: TimerUserSession, open: any, version?: any, now = Date.now(), tv?: any, game?: any){
     if (open === undefined || open === null || open === "")
         return;
     const was = michelinLive(session, now);
-    gameSeen[session.userId] = { open: open === true || open === "1" || open === "true", at: now, version: str(version, 20), tv: tv === true || tv === "1" || tv === "true" };
-    return was !== michelinLive(session, now);
+    const wasGame = gameNow(session, now);
+    gameSeen[session.userId] = { open: open === true || open === "1" || open === "true", at: now, version: str(version, 20), tv: tv === true || tv === "1" || tv === "true", game: /^[a-z0-9]{1,20}$/.test(String(game || "")) ? String(game) : "" };
+    return was !== michelinLive(session, now) || wasGame !== gameNow(session, now);
 }
 
 export function gameOpenView(session: TimerUserSession, now = Date.now()): { known: boolean, open: boolean, at: number, version: string } {
@@ -176,6 +180,24 @@ export function gameOpenView(session: TimerUserSession, now = Date.now()): { kno
     if (!g || now - g.at >= GAME_FRESH_MS)
         return { known: false, open: false, at: g ? g.at : 0, version: g ? g.version : "" };
     return { known: true, open: g.open, at: g.at, version: g.version };
+}
+
+// which of the game's games is on, as it says on every read ("gta", "slopmon", "lobby"...). "" = it didn't say
+export function gameNow(session: TimerUserSession, now = Date.now()): string {
+    return gameOpenView(session, now).known ? gameSeen[session.userId].game : "";
+}
+
+// whose michelin boxes are in play: the game that's on, or the kitchen's when it has none of its own (or an older
+// version of the game doesn't say)
+export function boxGame(session: TimerUserSession, now = Date.now()): string {
+    const g = gameNow(session, now);
+    return BOX_GAMES[g] ? g : "kitchen";
+}
+
+// the michelin prizes of one game, set up the way the streamer has them
+export function michelinPrizes(session: TimerUserSession, game = boxGame(session)): any[] {
+    const cfg = miSettings(session);
+    return gamePrizes(cfg.prizes, cfg.games, game);
 }
 
 // is the game showing videos instead of the kitchen? (it says so on every read; silence counts as no)
@@ -231,7 +253,7 @@ export function michelinPending(session: TimerUserSession): MichelinOpen[] {
 export function normalizeMichelinPending(raw: any): MichelinOpen[] {
     if (!Array.isArray(raw))
         return [];
-    return raw.filter((o: any) => o && typeof o.id === "string" && (MICHELIN_IDS.includes(o.item) || KITCHEN_WEAPONS.includes(o.item)) && typeof o.login === "string")
+    return raw.filter((o: any) => o && typeof o.id === "string" && (MICHELIN_IDS.includes(o.item) || GAME_BOX_IDS.includes(o.item) || KITCHEN_WEAPONS.includes(o.item)) && typeof o.login === "string")
         .slice(-20)
         .map((o: any) => ({
             id: o.id.slice(0, 40), item: o.item, title: str(o.title, 60), login: o.login.slice(0, 25), by: str(o.by, 25),

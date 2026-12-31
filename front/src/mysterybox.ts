@@ -1,3 +1,4 @@
+import { normalizeGameBoxes } from "./michelinGames";
 // the mystery box, shared by the /mysterybox browser source and the dashboard tab that configures it, so what
 // the operator sets up is what OBS draws. the settings live on the server — see back/src/mysterybox.ts, whose
 // defaults and allowed values these MUST match, or a save would quietly reset a field the dashboard just set.
@@ -314,6 +315,7 @@ export const MICHELIN_ITEMS: { id: string, name: string, weight: number, seconds
 	{ id: "shield", name: "PHD FLOPPER", weight: 1, seconds: 0, blurb: "Blocks the next hit on you", type: "weapon", charges: 1 },
 ];
 
+// same as the timer: what was changed on the other games' lists (michelinGames.ts)
 export function canonMichelinBox(raw: any) {
 	const r = raw && typeof raw === "object" ? raw : {};
 	const list: any[] = Array.isArray(r.prizes) ? r.prizes : [];
@@ -354,6 +356,7 @@ export function canonMichelinBox(raw: any) {
 				blurb: typeof p.blurb === "string" ? p.blurb.slice(0, 120) : item.blurb,
 			};
 		}),
+		games: normalizeGameBoxes(r.games),
 	};
 }
 
