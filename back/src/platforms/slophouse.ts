@@ -4,7 +4,7 @@ import { CHAT_CMD_MAX_TIME } from "../config";
 import { emitSync, emitTerminal } from "../bus";
 import { isStoppedAtZero, timerPauseView, timeBoostView } from "../timer";
 import { feedEvents, observeState } from "./slophouseFeed";
-import { noteGameOpen, michelinForGame, miSettings, michelinChatCommand } from "../michelin";
+import { noteGameOpen, michelinLive, michelinForGame, miSettings, michelinChatCommand } from "../michelin";
 import { grantMysteryBox, settleMichelinOpen, pushMysteryBox, expireMichelinOpens, spendShieldForGame } from "../mysterybox";
 import { chatSay } from "../chat";
 
@@ -298,7 +298,7 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
         const held = grantMysteryBox(session, login, name, n, why, "michelin");
         const command = michelinChatCommand(session);
         // (owner 2026-12-17: "it should say in chat when someone wins a box") chat hears about it, not only the game screen
-        chatSay(session, boxWinLine(login, n, why, held, command));
+        chatSay(session, boxWinLine(login, n, why, held, command, michelinLive(session)));
         return { status: 200, body: { ok: true, id, held, command } };
     }
     const id = cleanText(e.id);
@@ -309,9 +309,9 @@ export function receiveSlophouseMichelin(session: TimerUserSession, input: any):
 }
 
 // the chat line for a box the game handed out: who, why, and the command that opens it right now
-export function boxWinLine(login: string, n: number, why: string, held: number, command: string): string {
+export function boxWinLine(login: string, n: number, why: string, held: number, command: string, live = true): string {
     const box = n === 1 ? "a Michelin box" : `${n} Michelin boxes`;
-    return `@${login} won ${box} (${why})! Type !${command} open to use it${held > n ? ` (${held} held)` : ""}.`;
+    return `@${login} won ${box} (${why})! ${live ? `Type !${command} open to use it` : `${n === 1 ? "It opens" : "They open"} once Twitch Plays is back`}${held > n ? ` (${held} held)` : ""}.`;
 }
 
 export const SLOPHOUSE_MICHELIN_PATH = "/api/slophouse/michelin";
@@ -396,7 +396,7 @@ export async function handleSlophouseHttp(req: any, res: any, sessions: TimerUse
             observeState(s);
             // the game says whether its kitchen is open (twitch plays), which is what switches michelin boxes on
             // and mystery boxes off (michelin.ts). a game too old to say leaves it as it was.
-            if (noteGameOpen(s, u.searchParams.get("open"), u.searchParams.get("v"), Date.now(), u.searchParams.get("tv"))){
+            if (noteGameOpen(s, u.searchParams.get("open"), u.searchParams.get("v"), Date.now(), u.searchParams.get("tv"), u.searchParams.get("game"))){
                 pushMysteryBox(s);
                 emitSync(s.userId);
             }

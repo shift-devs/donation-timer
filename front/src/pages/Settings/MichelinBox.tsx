@@ -3,6 +3,7 @@ import { Badge, Box, Button, Code, Flex, HStack, Input, Select, Switch, Text, VS
 import { setMichelinBoxSettings, giveMysteryBox, testMysteryBox, stopMysteryBox } from "../../Api";
 import NumberField from "../../NumberField";
 import { canonMichelinBox, prizeImageSrc } from "../../mysterybox";
+import { BOX_GAMES, gamePrizes } from "../../michelinGames";
 import { PRIZE_IMAGES, PRIZE_IMAGE_OPTIONS, SOUND_OPTIONS } from "./EffectFields";
 import { useSyncedDraft } from "./useSyncedDraft";
 
@@ -38,11 +39,22 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 		.filter((o) => o.count > 0)
 		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 	const outstanding = owners.reduce((sum, o) => sum + o.count, 0);
-	const prizes: any[] = draft.prizes;
+	// every game has its own list. the tab follows the game that's on until another one is picked
+	const playing: string = state.playing || "kitchen";
+	const [picked, setPicked] = useState("");
+	const shown = picked || playing;
+	const prizes: any[] = gamePrizes(draft.prizes, draft.games, shown);
 	const inPlay = prizes.filter((p) => p.enabled && p.weight > 0);
 	const total = inPlay.reduce((sum, p) => sum + p.weight, 0);
 	const patchPrize = (id: string, fields: any, key?: string) =>
-		patch((d: any) => ({ prizes: d.prizes.map((p: any) => (p.id === id ? { ...p, ...fields } : p)) }), key);
+		patch((d: any) => BOX_GAMES[shown]
+			? { games: { ...d.games, [shown]: { ...(d.games[shown] || {}), [id]: { ...((d.games[shown] || {})[id] || {}), ...fields } } } }
+			: { prizes: d.prizes.map((p: any) => (p.id === id ? { ...p, ...fields } : p)) }, key && shown + key);
+	const resetPrize = (id: string) =>
+		patch((d: any) => ({ games: { ...d.games, [shown]: { ...(d.games[shown] || {}), [id]: {} } } }));
+	const changed = (id: string) => !!((draft.games[shown] || {})[id]);
+	// only the game that's on can be rehearsed: the reel and the event are that game's
+	const testable: any[] = gamePrizes(draft.prizes, draft.games, playing);
 
 	const gameLine = !game.at
 		? "The game hasn't said yet. Hell's Slophouse 0.8.5 or newer reports it every few seconds while its timer link is live."
@@ -53,17 +65,17 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 	return (
 		<Box maxW="960px" mx="auto" textAlign="left">
 			<Text fontSize="sm" color="muted" mb={3}>
-				Hell&apos;s Slophouse&apos;s <b>kitchen events</b> as a third box, with its own wallet. Chat opens one with{" "}
+				Hell&apos;s Slophouse&apos;s <b>events</b> as a third box, a different set for each of its games, with its own wallet. Chat opens one with{" "}
 				<Code fontSize="xs">!{draft.command} open</Code> and counts with <Code fontSize="xs">!{draft.command} count</Code>. During Twitch Plays, while mystery boxes are off, chat&apos;s usual{" "}
 				<Code fontSize="xs">!{mbCommand} open</Code> and <Code fontSize="xs">!{mbCommand} count</Code> work on Michelin boxes too, and the bot says{" "}
 				<Code fontSize="xs">!{mbCommand}</Code>; mods
 				get give / take / stop / test, and the Terminal takes <Code fontSize="xs">mib …</Code>. It spins on the same{" "}
 				<b>/mysterybox</b> source with the Mystery Box tab&apos;s reel speed and hold, and the item it lands on <b>runs in
-				the game</b> with whoever opened it. If the kitchen can&apos;t run it, the box goes back to them. While the
+				the game</b> with whoever opened it. If the game can&apos;t run it, the box goes back to them. While the
 				kitchen is open (<b>Twitch Plays</b>), Michelin boxes are on and mystery and wonder boxes are off; the rest
 				of the time it&apos;s the other way round. Nobody loses any box they hold either way. Weapon items (ray gun shots,
 				thunder gun, ice staff, PHD Flopper…) go into the <b>same stock</b> as the mystery box&apos;s. During Twitch Plays every
-				held weapon works <b>only in the kitchen</b> (no Twitch timeouts, no timer freeze); the rest of the time, as always. The game&apos;s own box
+				held weapon works <b>only in the game that&apos;s on</b> (no Twitch timeouts, no timer freeze); the rest of the time, as always. The game&apos;s own box
 				rewards (a perfect plate, the episode MVP, <Code fontSize="xs">!mib buy</Code> with game credit) put boxes in this
 				wallet, and box games, raffles and drops can pay Michelin boxes too (pick it as their box kind).
 			</Text>
@@ -103,7 +115,7 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 					<Text fontSize="sm" color="subtle">Test spin</Text>
 					<Select size="sm" maxW="220px" value={openPrize} onChange={(e) => setOpenPrize(e.target.value)}>
 						<option value="">(a fair draw)</option>
-						{prizes.map((p: any) => (<option key={p.id} value={p.id}>{p.name}</option>))}
+						{testable.map((p: any) => (<option key={p.id} value={p.id}>{p.name}</option>))}
 					</Select>
 					<Button size="sm" onClick={() => testMysteryBox(ws, openPrize, "michelin")}>Spin</Button>
 					<Text fontSize="xs" color="subtle">Spends nobody&apos;s box and doesn&apos;t reach the game (its desk can start any event itself).</Text>
@@ -135,13 +147,18 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 				</HStack>
 			</Box>
 
-			{/* ---- the items: the kitchen's eight events ---- */}
+			{/* ---- the items, per game ---- */}
 			<Box borderWidth="1px" borderRadius="md" p={3} mb={4}>
 				<Flex align="center" gap={3} mb={2} wrap="wrap">
 					<Text fontWeight="bold">Items</Text>
 					<Badge colorScheme={inPlay.length ? "green" : "red"}>{inPlay.length} of {prizes.length} in play</Badge>
+					<Select size="sm" maxW="260px" value={shown} onChange={(e) => setPicked(e.target.value)}>
+						<option value="kitchen">Hell&apos;s Slophouse (the kitchen){playing === "kitchen" ? " · on now" : ""}</option>
+						{Object.keys(BOX_GAMES).map((g) => (<option key={g} value={g}>{BOX_GAMES[g].title}{playing === g ? " · on now" : ""}</option>))}
+					</Select>
 					<Text fontSize="xs" color="subtle">
-						Rarity works like the mystery box&apos;s: an item&apos;s odds are its rarity over the total. 0 or off keeps it out.
+						Each game has its own list, and boxes use the one that&apos;s on. Another game&apos;s shared items start from the kitchen&apos;s
+						rarity, picture and sound until you change them there. Rarity works like the mystery box&apos;s: an item&apos;s odds are its rarity over the total. 0 or off keeps it out.
 					</Text>
 				</Flex>
 				<VStack align="stretch" spacing={3}>
@@ -161,12 +178,14 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 										<Text fontSize="sm" color="muted">gives</Text>
 										<NumberField width="70px" min={1} max={99} value={p.charges} onCommit={(n) => patchPrize(p.id, { charges: n }, `c${p.id}`)} />
 										<Text fontSize="sm" color="muted">{p.id === "shield" ? "(same stock as the mystery box's)" : "charges (same stock as the mystery box's)"}</Text>
-									</>) : p.id === "nuke" ? null : (<>
-										<Text fontSize="sm" color="muted">{p.id === "extra" ? "adds" : p.id === "timebomb" ? "fuse" : "lasts"}</Text>
+									</>) : p.id === "nuke" && shown === "kitchen" ? null : (<>
+										<Text fontSize="sm" color="muted">{p.id === "extra" ? "adds" : p.id === "timebomb" && shown === "kitchen" ? "fuse" : "lasts"}</Text>
 										<NumberField width="80px" min={1} max={3600} value={p.seconds} onCommit={(n) => patchPrize(p.id, { seconds: n }, `s${p.id}`)} />
 										<Text fontSize="sm" color="muted">{p.id === "extra" ? "sec of subathon time" : "sec"}</Text>
 									</>)}
-									<Button size="xs" variant="ghost" onClick={() => testMysteryBox(ws, p.id, "michelin")}>Test</Button>
+									{p.own && <Badge colorScheme="purple">only here</Badge>}
+									<Button size="xs" variant="ghost" isDisabled={shown !== playing} onClick={() => testMysteryBox(ws, p.id, "michelin")}>Test</Button>
+									{changed(p.id) && <Button size="xs" variant="ghost" onClick={() => resetPrize(p.id)}>Reset</Button>}
 								</Flex>
 								<Flex align="center" gap={2} wrap="wrap">
 									<Input size="sm" maxW="320px" placeholder="line under the name on stream" value={p.blurb} onChange={(e) => patchPrize(p.id, { blurb: e.target.value }, `b${p.id}`)} />
@@ -180,7 +199,7 @@ const MichelinBox: React.FC<{ ws: any; settings: any; run: any }> = ({ ws, setti
 										{SOUND_OPTIONS}
 									</Select>
 								</Flex>
-								{p.id === "birth" && (
+								{p.id === "birth" && shown === "kitchen" && (
 									<Text fontSize="xs" color="subtle" mt={1}>Needs a cook who can give birth in the game; with nobody, the game gives the box back.</Text>
 								)}
 							</Box>
