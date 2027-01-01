@@ -473,7 +473,7 @@ const MysteryBox: React.FC<{ ws: any; token: string | null; settings: any; run: 
 				blurb="unused — each one freezes the timer like the timebomb" command={draft.iceStaffCommand} untargeted />
 			<WalletList ws={ws} ledger={settings.monkeyBombs} give={giveMonkeyBomb} color="orange" title="Monkey bombs"
 				blurb="unthrown — each one starts a monkey bomb" command={draft.monkeyCommand} untargeted />
-			<WalletList ws={ws} ledger={settings.doubleTime} give={giveDoubleTime} color="green" title="Double time"
+			<WalletList ws={ws} ledger={settings.doubleTime} give={giveDoubleTime} color="green" title={dtPrize ? dtPrize.name : "Double time"}
 				blurb="banked — each one doubles that person's next contribution" />
 			<WalletList ws={ws} ledger={settings.shields} give={giveShield} color="blue" title={shName}
 				blurb="banked — each one blocks that person's next timeout from the bot" />

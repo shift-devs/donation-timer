@@ -255,7 +255,7 @@ test("a Michelin box can land on a weapon: its charges go into the same stock as
     endMysteryBox(s);
 });
 
-test("in Twitch Plays a held weapon works only in the kitchen: no timeout, the game gets it; a PHD Flopper blocks it (not the thunder gun)", async () => {
+test("in Twitch Plays a held weapon works only in the kitchen: no timeout, the game gets it; a PHD Flopper blocks it (not the thunder gun or fuck you gun)", async () => {
     const s = session({ mode: "on" });
     grantRaygun(s, "hal", "Hal", 2);
     let r = await shootGun(s, "raygun", "hal", "Hal", "@Ivy");
@@ -274,11 +274,16 @@ test("in Twitch Plays a held weapon works only in the kitchen: no timeout, the g
     assert.equal(o.blocked, true);
     grantShield(s, "ivy", "Ivy", 1);
     grantMysteryBox(s, "hal", "Hal", 0);
-    const { grantThundergun } = require("../src/mysterybox");
+    const { grantThundergun, grantFuckYouGun } = require("../src/mysterybox");
     grantThundergun(s, "hal", "Hal", 1);
     await shootGun(s, "thundergun", "hal", "Hal", "ivy");
     assert.equal(michelinPending(s).at(-1)!.blocked, false, "the thunder gun goes through a PHD Flopper, as it does in chat");
     assert.equal(ledgerCount(shieldLedger(s), "ivy"), 1);
+    grantFuckYouGun(s, "hal", "Hal", 1);
+    await shootGun(s, "fuckyougun", "hal", "Hal", "ivy");
+    assert.equal(michelinPending(s).at(-1)!.item, "fuckyougun");
+    assert.equal(michelinPending(s).at(-1)!.blocked, false, "the fuck you gun goes through one too");
+    assert.equal(ledgerCount(shieldLedger(s), "ivy"), 1, "and doesn't use it up");
     assert.equal((await shootGun(s, "raygun", "hal", "Hal", "gordon")).ok, true, "and Gordon can be shot");
 });
 
@@ -404,5 +409,32 @@ test("no box reminders while the game shows videos with its kitchen closed", () 
         assert.match(said[1], /2 unopened mystery boxes/);
     } finally {
         bus.off("terminalLine", hear);
+    }
+});
+
+test("in chat the thunder gun and fuck you gun go through a PHD Flopper without using it up; the ray gun is blocked", async () => {
+    const bot = require("../src/platforms/twitchBot");
+    const box = require("../src/mysterybox");
+    const real = { ready: bot.twitchBotReady, ids: bot.resolveUserIds, timeout: bot.botTimeout, say: bot.botSay };
+    const hits: number[] = [];
+    bot.twitchBotReady = () => true;
+    bot.resolveUserIds = async (_s: any, logins: string[]) => Object.fromEntries(logins.map((l) => [l, "1"]));
+    bot.botTimeout = async (_s: any, _id: string, secs: number) => { hits.push(secs); };
+    bot.botSay = async () => {};
+    try {
+        const s = session({ mode: "off" });
+        grantShield(s, "ivy", "Ivy", 1);
+        box.grantThundergun(s, "hal", "Hal", 1);
+        box.grantFuckYouGun(s, "hal", "Hal", 1);
+        grantRaygun(s, "hal", "Hal", 1);
+        assert.equal((await shootGun(s, "fuckyougun", "hal", "Hal", "ivy")).ok, true);
+        assert.equal((await shootGun(s, "thundergun", "hal", "Hal", "ivy")).ok, true);
+        assert.deepEqual(hits, [24 * 3600, 20 * 60]);
+        assert.equal(ledgerCount(shieldLedger(s), "ivy"), 1, "the Flopper is still there");
+        await shootGun(s, "raygun", "hal", "Hal", "ivy");
+        assert.equal(hits.length, 2, "the ray gun was blocked");
+        assert.equal(ledgerCount(shieldLedger(s), "ivy"), 0);
+    } finally {
+        Object.assign(bot, { twitchBotReady: real.ready, resolveUserIds: real.ids, botTimeout: real.timeout, botSay: real.say });
     }
 });

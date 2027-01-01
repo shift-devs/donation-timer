@@ -894,12 +894,13 @@ const FIRST_AID_SEC = 1;
 // what tells the guns apart. everything else — banking charges, using one, handing a miss back — is shared.
 // `heal` is first aid: a 1 second timeout is how twitch lets a mod cut somebody's timeout short, and it
 // mustn't spend the target's shield, or being healed would cost them their protection.
-type GunSpec = { name: string, tag: string, unit: string, heal: boolean, command: (s: TimerUserSession) => string, ledger: (s: TimerUserSession) => Ledger, flavor: string };
+// `pierces`: the shot goes straight through a shield (the PHD Flopper), in chat and in the game, and doesn't spend it.
+type GunSpec = { name: string, tag: string, unit: string, heal: boolean, pierces: boolean, command: (s: TimerUserSession) => string, ledger: (s: TimerUserSession) => Ledger, flavor: string };
 const GUNS: { [k in GunKind]: GunSpec } = {
-    raygun: { name: "ray gun", tag: "RAYGUN", unit: "shot", heal: false, command: (s) => mbSettings(s).raygunCommand, ledger: mbRayguns, flavor: "in the shadow realm" },
-    thundergun: { name: "thunder gun", tag: "THUNDERGUN", unit: "shot", heal: false, command: (s) => mbSettings(s).thundergunCommand, ledger: mbThunderguns, flavor: "blown clean out of chat" },
-    fuckyougun: { name: "fuck you gun", tag: "FUCKYOUGUN", unit: "shot", heal: false, command: (s) => mbSettings(s).fuckYouGunCommand, ledger: mbFuckYouGuns, flavor: "gone for the day" },
-    firstaid: { name: "first aid", tag: "FIRSTAID", unit: "kit", heal: true, command: (s) => mbSettings(s).firstAidCommand, ledger: mbFirstAid, flavor: "" },
+    raygun: { name: "ray gun", tag: "RAYGUN", unit: "shot", heal: false, pierces: false, command: (s) => mbSettings(s).raygunCommand, ledger: mbRayguns, flavor: "in the shadow realm" },
+    thundergun: { name: "thunder gun", tag: "THUNDERGUN", unit: "shot", heal: false, pierces: true, command: (s) => mbSettings(s).thundergunCommand, ledger: mbThunderguns, flavor: "blown clean out of chat" },
+    fuckyougun: { name: "fuck you gun", tag: "FUCKYOUGUN", unit: "shot", heal: false, pierces: true, command: (s) => mbSettings(s).fuckYouGunCommand, ledger: mbFuckYouGuns, flavor: "gone for the day" },
+    firstaid: { name: "first aid", tag: "FIRSTAID", unit: "kit", heal: true, pierces: false, command: (s) => mbSettings(s).firstAidCommand, ledger: mbFirstAid, flavor: "" },
 };
 
 // a shot's length as chat should read it: "30 seconds", "20 minutes", "24 hours"
@@ -1492,7 +1493,7 @@ function grantWeaponCharges(session: TimerUserSession, id: string, login: string
 
 // a held weapon used in the kitchen while twitch plays is on (SHiFT picked "kitchen only": no twitch timeout, no
 // timer freeze). the charge is spent here and the game plays it out; one it can't use (nobody by that name in the
-// kitchen) is handed back. the thunder gun goes through a PHD Flopper, as it does in chat.
+// kitchen) is handed back. the thunder gun and fuck you gun go through a PHD Flopper, as they do in chat.
 function kitchenWeapon(session: TimerUserSession, item: string, key: string, who: string, rawTarget: any, held: number, spend: () => void, seconds = 0): { ok: boolean, message: string } {
     const w = weaponWallet(item)!;
     if (held < 1)
@@ -1502,7 +1503,7 @@ function kitchenWeapon(session: TimerUserSession, item: string, key: string, who
     if (aimed && !/^[a-z0-9_]{1,25}$/.test(target))
         return { ok: false, message: `@${who} ${item === "firstaid" ? "heal" : "shoot"} who? Try !${w.cmd(session).split(" ")[0]} someone${item === "firstaid" ? "" : " (or gordon, or random)"} — in the kitchen.` };
     let blocked = false;
-    if (aimed && item !== "firstaid" && item !== "thundergun" && target !== "gordon" && target !== "random" && ledgerCount(shieldLedger(session), target) > 0){
+    if (aimed && item !== "firstaid" && !GUNS[item as GunKind].pierces && target !== "gordon" && target !== "random" && ledgerCount(shieldLedger(session), target) > 0){
         ledgerGrant(shieldLedger(session), target, target, -1);
         blocked = true;
     }
@@ -3135,9 +3136,9 @@ export async function shootGun(session: TimerUserSession, gun: GunKind, shooter:
     const secs = gunSeconds(session, gun);
 
     grantGun(session, gun, key, who, -1);
-    // the thunder gun goes straight through a shield (the PHD Flopper); first aid's "timeout" is a heal and
-    // mustn't spend one either
-    const res = await chatTimeoutOne(session, at, secs, `${g.name} — ${who}`, g.heal || gun === "thundergun");
+    // some guns go straight through a shield (the PHD Flopper); first aid's "timeout" is a heal and mustn't
+    // spend one either
+    const res = await chatTimeoutOne(session, at, secs, `${g.name} — ${who}`, g.heal || g.pierces);
     if (res.blocked){
         // it hit — it just hit a shield. the shot is spent, the same as if it had landed; the block itself
         // has already been said in chat.
