@@ -1,8 +1,10 @@
-import React, { useMemo } from "react";
-import { Badge, Box, Button, Code, Flex, Text, VStack } from "@chakra-ui/react";
+import React, { useMemo, useState } from "react";
+import { Badge, Box, Button, Code, Flex, HStack, Input, Text, VStack } from "@chakra-ui/react";
+import NumberField from "../../NumberField";
 
 // one of the ledgers of who is holding what (ray gun shots, first aid kits, …) — each is a map of
-// key → { name, count }, listed biggest holding first with a +1 / −1 beside each.
+// key → { name, count }, listed biggest holding first with a +1 / −1 beside each,
+// and a row to give some to anybody by name. shown even when nobody holds one, or nobody could be given the first.
 //
 // MEMOISED: these lists can run to hundreds of names, and before they were split out
 // every keystroke in a prize (and every countdown tick) rebuilt all of them. now they re-render only when
@@ -34,8 +36,16 @@ const WalletList: React.FC<{
 	give: (ws: any, key: string, n: number) => void;
 }> = React.memo(({ ws, ledger, title, blurb, command, untargeted, color, give }) => {
 	const rows = useWalletRows(ledger);
-	if (!rows.length)
-		return null;
+	const [name, setName] = useState("");
+	const [count, setCount] = useState(1);
+	const to = name.trim().replace(/^@/, "");
+	const onGive = () => {
+		if (!to)
+			return;
+		give(ws, to, count);
+		setName("");
+		setCount(1);
+	};
 	return (
 		<Box borderWidth="1px" borderRadius="md" p={3} mb={4}>
 			<Flex align="center" gap={3} mb={2} wrap="wrap">
@@ -55,6 +65,19 @@ const WalletList: React.FC<{
 					</Flex>
 				))}
 			</VStack>
+			<HStack spacing={2} mt={rows.length ? 2 : 0} wrap="wrap">
+				<Input
+					size="sm"
+					maxW="200px"
+					placeholder="Twitch name"
+					aria-label={`Who to give ${title} to`}
+					value={name}
+					onChange={(e) => setName(e.target.value)}
+					onKeyDown={(e) => { if (e.key === "Enter") onGive(); }}
+				/>
+				<NumberField width="90px" min={1} max={99} value={count} onCommit={setCount} />
+				<Button size="sm" isDisabled={!to} onClick={onGive}>Give</Button>
+			</HStack>
 		</Box>
 	);
 });

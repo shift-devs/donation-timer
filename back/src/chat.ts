@@ -136,7 +136,8 @@ export async function chatTimeoutMany(session: TimerUserSession, logins: string[
 // has thirty of them and nobody wants thirty lines; a ray gun shot is a single deliberate act by a viewer
 // who spent something on it, so it owes them an answer — and lets the caller hand the charge back.
 // `blocked` = it would have landed, but they spent a shield on it.
-// `ignoreShield`: for first aid, whose 1 second "timeout" is a heal — it mustn't use up the target's shield.
+// `ignoreShield`: for first aid, whose 1 second "timeout" is a heal — it mustn't use up the target's shield — and
+// for the guns that shoot through one.
 export async function chatTimeoutOne(session: TimerUserSession, login: string, seconds: number, reason: string, ignoreShield = false): Promise<{ ok: boolean, message: string, blocked?: boolean }> {
     const who = String(login || "").replace(/^@/, "").trim().toLowerCase();
     const secs = Math.min(MAX_TIMEOUT_SEC, Math.max(1, Math.trunc(seconds)));
